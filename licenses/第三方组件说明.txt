@@ -1,0 +1,26 @@
+小剪本身按 GPL-3.0 开源（Copyright (C) 2026 Ksssvd），源代码：
+https://github.com/Ksssvd/xiaojian
+
+小剪内置的 FFmpeg
+================
+
+小剪用 FFmpeg 9.1（ffmpeg 和 ffprobe 两个独立程序）读取、剪切和导出视频。
+它们是自由软件，按 GNU 通用公共许可证第 3 版（GPLv3）分发，全文见同目录的 GPL-3.0.txt。
+小剪没有修改它们，只是把它们作为单独的程序来运行。
+
+FFmpeg is free software licensed under the GNU General Public License, version 3
+or later. It is distributed WITHOUT ANY WARRANTY. Xiaojian ships unmodified builds
+and runs them as separate programs.
+
+版权 Copyright (c) 2000-2026 the FFmpeg developers  https://ffmpeg.org
+
+对应的源代码 Corresponding source:
+- FFmpeg 9.1:      https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+- 编译脚本 Build script（含各依赖库的下载地址）:
+                   https://git.martin-riedl.de/ffmpeg/build-script
+- 本版本下载页 This build:
+                   https://ffmpeg.martin-riedl.de/info/detail/macos/arm64/1795207104_9.1
+- 各依赖库版本 Library versions:
+                   https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/versions.txt
+
+编译参数可运行 ffmpeg -version 查看，许可证声明可运行 ffmpeg -L 查看。

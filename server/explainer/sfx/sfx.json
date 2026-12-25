@@ -1,0 +1,50 @@
+{
+ "whoosh": {
+  "peak_at": 0.045,
+  "loud": 0.1
+ },
+ "whoosh_soft": {
+  "peak_at": 0.295,
+  "loud": 0.1
+ },
+ "slide": {
+  "peak_at": 0.235,
+  "loud": 0.1
+ },
+ "pop": {
+  "peak_at": 0.027,
+  "loud": 0.1
+ },
+ "tick": {
+  "peak_at": 0.003,
+  "loud": 0.1
+ },
+ "click": {
+  "peak_at": 0.005,
+  "loud": 0.1
+ },
+ "shutter": {
+  "peak_at": 0.1,
+  "loud": 0.1
+ },
+ "hit": {
+  "peak_at": 0.237,
+  "loud": 0.1
+ },
+ "impact": {
+  "peak_at": 0.25,
+  "loud": 0.1
+ },
+ "glint": {
+  "peak_at": 0.191,
+  "loud": 0.1
+ },
+ "success": {
+  "peak_at": 0.101,
+  "loud": 0.1
+ },
+ "logo": {
+  "peak_at": 0.296,
+  "loud": 0.1
+ }
+}

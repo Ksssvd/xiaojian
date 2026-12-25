@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>小剪 · 动画合成页</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #000; }
+  * { box-sizing: border-box; }
+  #stage { position: absolute; left: 0; top: 0; overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--body); -webkit-font-smoothing: antialiased; }
+  .bg { position: absolute; inset: 0; pointer-events: none; }
+  .bg .deco { position: absolute; border-radius: 50%; }
+  .shot { position: absolute; inset: 0; }
+  .content { position: absolute; left: 7.5%; right: 7.5%; top: 10%; bottom: 22%; display: flex; flex-direction: column;
+    justify-content: center; gap: 4.2rem; transform-origin: 50% 50%; }
+  .landscape .content { left: 9%; right: 9%; top: 11%; bottom: 19%; gap: 2.6rem; }
+  .t-center { align-items: center; text-align: center; }
+  .t-center-text { text-align: center; }
+  .balance { text-wrap: balance; }
+  .display { font-family: var(--display); font-weight: var(--dw); letter-spacing: 0.01em; }
+  .accent { color: var(--accent); }
+  .sub { color: var(--sub); }
+  .h-xl { font-size: 11.5rem; line-height: 1.16; }
+  .h-l { font-size: 7.8rem; line-height: 1.24; }
+  .h-m { font-size: 6.2rem; line-height: 1.3; font-weight: 600; }
+  .t-m { font-size: 5.4rem; line-height: 1.42; }
+  .t-b { font-size: 5.2rem; line-height: 1.38; }
+  .t-s { font-size: 4.2rem; line-height: 1.4; }
+  .landscape .h-xl { font-size: 9.6rem; }
+  .landscape .h-l { font-size: 6.6rem; }
+  .landscape .h-m { font-size: 5.4rem; }
+  .landscape .t-m { font-size: 4.6rem; }
+  .landscape .t-b { font-size: 4.4rem; }
+  .landscape .t-s { font-size: 3.6rem; }
+  .pill { display: inline-block; align-self: center; background: var(--accent); color: var(--bg); font-size: 4.4rem;
+    font-weight: 700; padding: 1.1rem 3.2rem; border-radius: 99rem; white-space: nowrap; }
+  .pill.ghost { background: transparent; color: var(--accent); border: 0.35rem solid var(--accent); }
+  .pill.big { font-size: 5.2rem; padding: 1.5rem 4rem; }
+  .bar { height: 1.3rem; background: var(--accent); border-radius: 1rem; align-self: center; }
+  .rows { display: flex; flex-direction: column; gap: 3.6rem; }
+  .rows.tight { gap: 2rem; }
+  .row { display: flex; align-items: center; gap: 2.4rem; }
+  .dot { flex: none; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--accent); }
+  .card { background: var(--card); border: 0.3rem solid var(--line); border-radius: 3rem; padding: 4rem 4.4rem; }
+
+  /* question */
+  .qmark { position: absolute; left: 50%; top: 46%; font-size: 70rem; line-height: 1; color: var(--accent); }
+  /* big_number */
+  .num { font-size: 30rem; line-height: 1; letter-spacing: -0.02em; }
+  .landscape .num { font-size: 22rem; }
+  /* steps */
+  .steps { position: relative; display: flex; gap: 5rem; }
+  .steps.vertical { flex-direction: column; padding-left: 0; }
+  .steps.horizontal { flex-direction: row; justify-content: space-between; }
+  .step { display: flex; align-items: center; gap: 2.8rem; position: relative; z-index: 1; }
+  .steps.horizontal .step { flex-direction: column; text-align: center; flex: 1; }
+  .step-no { flex: none; width: 12.5rem; height: 12.5rem; border-radius: 50%; background: var(--accent); color: var(--bg);
+    display: flex; align-items: center; justify-content: center; font-size: 6.4rem; font-weight: 800; }
+  .steps-line { position: absolute; background: var(--line); --p: 0; }
+  .steps.vertical .steps-line { left: 6rem; top: 6rem; bottom: 6rem; width: 0.5rem;
+    background: linear-gradient(var(--accent), var(--accent)) top / 100% calc(var(--p) * 100%) no-repeat, var(--line); }
+  .steps.horizontal .steps-line { top: 6rem; left: 12%; right: 12%; height: 0.5rem;
+    background: linear-gradient(var(--accent), var(--accent)) left / calc(var(--p) * 100%) 100% no-repeat, var(--line); }
+  /* compare */
+  .compare { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 2.4rem; }
+  .compare .card { padding: 4rem 3rem; display: flex; flex-direction: column; gap: 3rem; }
+  .compare .card .h-m { font-size: 5.2rem; white-space: nowrap; }
+  .compare .card.lose { opacity: 0.9; }
+  .compare .card.lose .h-m { color: var(--sub); }
+  .compare .card.win { border-color: var(--accent); }
+  .compare .card.win .h-m { color: var(--accent); }
+  .compare .t-b { font-size: 4.2rem; }
+  .vs { align-self: center; font-size: 6rem; color: var(--sub); }
+  .tick, .cross { flex: none; font-size: 4.6rem; font-weight: 800; }
+  .tick { color: var(--accent); }
+  .cross { color: var(--sub); }
+  /* quote */
+  .quote-mark { font-size: 26rem; line-height: 0.6; height: 12rem; }
+  .quote-text { max-width: 100%; }
+  /* keyword */
+  .stamp { border: 0.9rem solid var(--accent); border-radius: 2.4rem; padding: 2.4rem 5.4rem; }
+  .stamp .word { font-size: 19rem; line-height: 1.05; color: var(--accent); white-space: nowrap; }
+  /* timeline */
+  .timeline { position: relative; display: flex; gap: 3.6rem; }
+  .timeline.vertical { flex-direction: column; padding-left: 8rem; gap: 4.6rem; }
+  .timeline.horizontal { flex-direction: row; justify-content: space-between; padding-top: 6rem; }
+  .tl-line { position: absolute; --p: 0; background: var(--line); }
+  .timeline.vertical .tl-line { left: 2.4rem; top: 1rem; bottom: 1rem; width: 0.5rem;
+    background: linear-gradient(var(--accent), var(--accent)) top / 100% calc(var(--p) * 100%) no-repeat, var(--line); }
+  .timeline.horizontal .tl-line { top: 2.4rem; left: 0; right: 0; height: 0.5rem;
+    background: linear-gradient(var(--accent), var(--accent)) left / calc(var(--p) * 100%) 100% no-repeat, var(--line); }
+  .tl-node { position: relative; }
+  .timeline.horizontal .tl-node { flex: 1; }
+  .tl-dot { position: absolute; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--bg);
+    border: 0.8rem solid var(--accent); }
+  .timeline.vertical .tl-dot { left: -6.4rem; top: 0.8rem; }
+  .timeline.horizontal .tl-dot { left: 0; top: -5.4rem; }
+  .tl-time { font-size: 5.4rem; font-weight: 800; margin-bottom: 0.6rem; }
+  /* bar_chart */
+  .bars { display: flex; flex-direction: column; gap: 3.6rem; }
+  .bar-row { display: grid; grid-template-columns: 19rem 1fr 22rem; align-items: center; gap: 2.4rem; }
+  .bar-track { height: 7.4rem; background: var(--line); border-radius: 1.4rem; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--sub); border-radius: 1.4rem; opacity: 0.55; }
+  .bar-fill.top { background: var(--accent); opacity: 1; }
+  .bar-val { font-weight: 800; text-align: right; }
+  /* ring */
+  .ring { position: relative; flex: none; }
+  .ring-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14rem; }
+  /* checklist */
+  .checkbox { flex: none; width: 7.6rem; height: 7.6rem; border-radius: 1.4rem; border: 0.5rem solid var(--accent);
+    display: flex; align-items: center; justify-content: center; }
+  .check { color: var(--accent); font-size: 5.6rem; font-weight: 900; }
+  /* icon_grid */
+  .grid { display: grid; gap: 2.6rem; }
+  .tile { background: var(--card); border: 0.3rem solid var(--line); border-radius: 2.8rem; padding: 4.2rem 2rem;
+    display: flex; flex-direction: column; align-items: center; gap: 1.6rem; text-align: center; }
+  .tile-icon { font-size: 11.5rem; line-height: 1.1; }
+  /* chat */
+  .chat { display: flex; flex-direction: column; gap: 3rem; }
+  .chat-row { display: flex; flex-direction: column; max-width: 82%; gap: 0.8rem; }
+  .chat-row.left { align-self: flex-start; }
+  .chat-row.right { align-self: flex-end; align-items: flex-end; }
+  .chat-who { font-size: 3.8rem; color: var(--sub); font-weight: 600; }
+  .bubble { padding: 3rem 3.8rem; border-radius: 3.2rem; }
+  .chat-row.left .bubble { background: var(--card); border: 0.3rem solid var(--line); border-top-left-radius: 0.8rem; }
+  .chat-row.right .bubble { background: var(--accent); color: var(--bg); border-top-right-radius: 0.8rem; }
+  /* myth_fact */
+  .mf { position: relative; display: flex; flex-direction: column; gap: 1.8rem; }
+  .mf-tag { align-self: flex-start; font-size: 4rem; font-weight: 800; padding: 0.5rem 1.8rem; border-radius: 1rem; }
+  .myth .mf-tag { background: var(--line); color: var(--sub); }
+  .fact { border-color: var(--accent); }
+  .fact .mf-tag { background: var(--accent); color: var(--bg); }
+  .mf-text { position: relative; align-self: flex-start; }
+  .strike { position: absolute; left: 0; top: 52%; height: 0.8rem; background: var(--accent); }
+  /* flow */
+  .flow { display: flex; align-items: center; gap: 2rem; }
+  .flow.vertical { flex-direction: column; }
+  .flow.horizontal { flex-direction: row; justify-content: center; }
+  .flow-node { background: var(--card); border: 0.45rem solid var(--accent); border-radius: 2.8rem; padding: 3.2rem 4.4rem;
+    font-weight: 700; text-align: center; min-width: 40rem; }
+  .landscape .flow-node { min-width: 0; }
+  .arrow { font-size: 8.4rem; font-weight: 800; line-height: 1; }
+  /* ranking */
+  .rank-row { background: var(--card); border: 0.3rem solid var(--line); border-radius: 2.4rem; padding: 2.2rem 3rem; }
+  .rank-row.first { border-color: var(--accent); }
+  .rank-no { flex: none; width: 9rem; font-size: 8.4rem; color: var(--sub); }
+  .rank-row.first .rank-no { color: var(--accent); }
+  /* definition */
+  .term { font-size: 16rem; line-height: 1.05; }
+  .example { padding-left: 1rem; }
+  /* image_focus */
+  .img-frame { align-self: center; width: 100%; aspect-ratio: 4 / 3; border-radius: 3rem; overflow: hidden;
+    background: var(--card); border: 0.3rem solid var(--line); display: flex; align-items: center; justify-content: center; }
+  .landscape .img-frame { width: auto; height: 60%; aspect-ratio: 16 / 10; }
+  /* 用户的图片整张都要看得到（截图裁掉一边就读不通了），空出来的地方用同一张图虚化垫底 */
+  .img-frame { position: relative; }
+  .img-frame img { position: relative; width: 100%; height: 100%; object-fit: contain; }
+  .img-frame img.back { position: absolute; inset: 0; object-fit: cover; filter: blur(4rem); opacity: 0.45; transform: scale(1.15); }
+  /* ending */
+  .end-ring { position: absolute; left: 50%; top: 50%; width: 80rem; height: 80rem; border-radius: 50%;
+    border: 0.6rem solid var(--accent); }
+  .end-ring.two { width: 110rem; height: 110rem; border-color: var(--accent2); }
+
+  /* 字幕：字号锚定基础单位 --cap-u，单个镜头自动微调缩放时字幕不跟着变小 */
+  .cap { position: absolute; left: 50%; bottom: 8.5%; transform: translateX(-50%); max-width: 90%; text-align: center;
+    background: var(--cap-bg); color: var(--cap-ink); font-size: calc(5 * var(--cap-u, 1rem)); font-weight: 600; line-height: 1.35;
+    padding: calc(1.1 * var(--cap-u, 1rem)) calc(2.6 * var(--cap-u, 1rem)); border-radius: calc(1.4 * var(--cap-u, 1rem)); text-wrap: balance; width: max-content; }
+  .landscape .cap { bottom: 6%; font-size: calc(4.2 * var(--cap-u, 1rem)); }
+  .cap:empty { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"><div class="bg" id="bg"></div><div id="shots"></div><div class="cap" id="cap"></div></div>
+<script type="module">
+  import { RENDERERS } from './templates.js';
+  import { applyTheme } from './themes.js';
+  import { captionChunks, captionMax, clamp } from './kit.js';
+
+  const stage = document.getElementById('stage');
+  const shotsEl = document.getElementById('shots');
+  const capEl = document.getElementById('cap');
+  const bgEl = document.getElementById('bg');
+  let comp = null;
+  let current = { index: -1, update: null, el: null };
+  let decos = [];
+
+  // 背景装饰固定在角落、很淡，只给画面一点呼吸感，不抢内容
+  const DECOS = [
+    { x: 0.98, y: 0.04, size: 78, color: 'var(--bg2)', o: 0.75, sp: 0.03 },
+    { x: 0.02, y: 0.97, size: 36, color: 'var(--accent2)', o: 0.07, sp: 0.04 },
+    { x: 0.9, y: 0.82, size: 12, color: 'var(--accent)', o: 0.12, sp: 0.05 },
+  ];
+  function setupBackground() {
+    bgEl.innerHTML = '';
+    decos = DECOS.map((k) => {
+      const d = document.createElement('div');
+      d.className = 'deco';
+      const size = k.size * comp.u;
+      d.style.width = d.style.height = `${size}px`;
+      d.style.background = k.color;
+      d.style.opacity = String(k.o);
+      bgEl.appendChild(d);
+      return { ...k, d, size };
+    });
+  }
+
+  /** 装饰在每个镜头里漂出去再漂回来：首尾位置相同，镜头相接处不跳；也不依赖镜头在整片里的位置，单个镜头可以单独重做 */
+  function drawBackground(lt, dur) {
+    const p = Math.sin(Math.PI * clamp(lt / dur));
+    for (const k of decos) {
+      const x = (k.x + p * k.sp * 0.4) * comp.width - k.size / 2;
+      const y = (k.y - p * k.sp * 0.3) * comp.height - k.size / 2;
+      k.d.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
+  }
+
+  const pct = (x) => `${(x * 100).toFixed(3)}%`;
+  function mountShot(index) {
+    shotsEl.innerHTML = '';
+    const shot = comp.shots[index];
+    const shotScale = Number.isFinite(shot.scale) && shot.scale > 0 ? shot.scale : 1;
+    const shotU = comp.u * shotScale;
+    document.documentElement.style.fontSize = `${shotU}px`;
+    const el = document.createElement('div');
+    el.className = 'shot';
+    const content = document.createElement('div');
+    content.className = 'content';
+    // 插在口播里的卡片要给说话人的小窗和字幕让位：内容只排在指定的区域里
+    if (comp.box) Object.assign(content.style, { left: pct(comp.box.left), right: pct(1 - comp.box.right), top: pct(comp.box.top), bottom: pct(1 - comp.box.bottom) });
+    el.appendChild(content);
+    shotsEl.appendChild(el);
+    const render = RENDERERS[shot.template] || RENDERERS.bullets;
+    const ctx = {
+      u: shotU, W: comp.width, H: comp.height, portrait: comp.height >= comp.width,
+      img: (id) => (comp.images || {})[id] || null,
+    };
+    current = { index, update: render(content, shot.params || {}, ctx), el, chunks: captionChunks(shot.narration, captionMax(comp.height >= comp.width)) };
+  }
+
+  /** 加载一条合成：尺寸、主题、镜头时间轴。返回 Promise，等字体和图片（含位图解码）都就绪 */
+  window.loadComposition = async (c) => {
+    comp = { captions: true, ...c };
+    comp.u = (Math.min(comp.width, comp.height) / 100) * (comp.scale || 1);
+    document.documentElement.style.fontSize = `${comp.u}px`;
+    stage.style.setProperty('--cap-u', `${comp.u}px`);
+    stage.style.width = `${comp.width}px`;
+    stage.style.height = `${comp.height}px`;
+    stage.classList.toggle('landscape', comp.width > comp.height);
+    applyTheme(stage, comp.theme);
+    setupBackground();
+    current = { index: -1, update: null, el: null };
+    const urls = Object.values(comp.images || {});
+    await Promise.all(urls.map((u) => new Promise((res) => {
+      const im = new Image();
+      im.onload = () => (im.decode ? im.decode().catch(() => {}).finally(res) : res());
+      im.onerror = res;
+      im.src = u;
+    })));
+    await document.fonts.ready;
+    return true;
+  };
+
+  /** 画出时刻 t（秒）的这一帧；等浏览器真正画完再返回，保证截图拿到的是这一帧 */
+  window.seek = (t) => {
+    const shots = comp.shots;
+    let i = shots.findIndex((s) => t >= s.start && t < s.end);
+    if (i < 0) i = t < shots[0].start ? 0 : shots.length - 1;
+    return window.seekShot(i, t - shots[i].start);
+  };
+  /** 画出第 i 个镜头的第 lt 秒 */
+  window.seekShot = (i, lt) => {
+    if (i !== current.index) mountShot(i);
+    const s = comp.shots[i];
+    const dur = s.end - s.start;
+    drawBackground(lt, dur);
+    current.update(lt, dur);
+    // 镜头首尾各 0.12 秒淡入淡出，镜头切换不生硬
+    const fade = Math.min(clamp(lt / 0.12), clamp((dur - lt) / 0.12));
+    current.el.style.opacity = (i === 0 ? clamp((dur - lt) / 0.12) : fade).toFixed(3);
+    if (comp.captions && s.narration) {
+      // 字幕跟着这一句配音走：开口前和说完后都不显示
+      const k = (lt - (s.audioStart || 0)) / Math.max(s.audioDur || dur, 0.01);
+      const chunk = current.chunks.find((c) => k >= c.start && k < c.end);
+      capEl.textContent = chunk ? chunk.text : '';
+    } else {
+      capEl.textContent = '';
+    }
+    return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))));
+  };
+  /**
+   * 版面检查（给质检用，结果精确、不靠看图模型猜）：当前画面里每个有文字的元素，
+   * 是否超出画面、是否被所在卡片裁掉、是否压到底部字幕区。
+   */
+  window.checkLayout = () => {
+    const issues = [];
+    const W = comp.width;
+    const H = comp.height;
+    const capTop = H * (comp.width > comp.height ? 0.84 : 0.8);
+    const leaves = [...shotsEl.querySelectorAll('.content *:not(.qmark)')].filter((el) => // 背景里的大问号是装饰，不算文字
+      [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+    for (const el of leaves) {
+      if (Number(getComputedStyle(el).opacity) === 0) continue;
+      const r = el.getBoundingClientRect();
+      const text = el.textContent.trim().slice(0, 12);
+      if (r.left < -2 || r.right > W + 2 || r.top < -2 || r.bottom > H + 2) issues.push({ kind: 'out_of_frame', text });
+      else if (comp.captions && r.bottom > capTop) issues.push({ kind: 'caption_overlap', text });
+      // 画面有缓慢推近，四边放宽 2%，不会碰到小窗和字幕
+      else if (comp.box && (r.left < (comp.box.left - 0.02) * W || r.right > (comp.box.right + 0.02) * W || r.top < (comp.box.top - 0.02) * H || r.bottom > (comp.box.bottom + 0.02) * H)) issues.push({ kind: 'out_of_box', text });
+      if (el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).overflow !== 'visible') issues.push({ kind: 'clipped', text });
+    }
+    return issues;
+  };
+  window.playerReady = true;
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+{
+  "name": "xiaojian",
+  "version": "0.4.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "postinstall": "node scripts/fetch-ffmpeg.mjs",
+    "start": "node server/index.js",
+    "desktop": "electron .",
+    "test": "node --test test/",
+    "dist": "electron-builder --mac dmg --arm64",
+    "release": "node scripts/release-mac.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.0.11",
+    "@shareai-lab/kode-sdk": "^2.7.5",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "multer": "^2.2.0",
+    "ws": "^8.22.0"
+  },
+  "devDependencies": {
+    "electron": "^44.7.2",
+    "electron-builder": "^26.15.3"
+  },
+  "productName": "小剪",
+  "description": "小剪：AI 剪辑 Agent（Mac 应用）",
+  "main": "desktop/main.mjs",
+  "build": {
+    "appId": "com.wangsansi.xiaojian",
+    "productName": "小剪",
+    "artifactName": "Xiaojian-${version}-arm64.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "desktop/**",
+      "server/**",
+      "web/**",
+      "vendor/ffmpeg/**",
+      "package.json",
+      "!**/*.md",
+      "!**/test/**",
+      "!**/tests/**",
+      "!node_modules/better-sqlite3/{deps,src,build}/**",
+      "!scripts/**",
+      "!eval/**",
+      "!share-demo.sh"
+    ],
+    "extraResources": [
+      "licenses/**",
+      "LICENSE"
+    ],
+    "asarUnpack": [
+      "vendor/ffmpeg/**",
+      "node_modules/@napi-rs/**"
+    ],
+    "mac": {
+      "icon": "build/icon.icon",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.video",
+      "identity": "-",
+      "extendInfo": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "视频",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.movie",
+              "public.audio"
+            ]
+          }
+        ]
+      },
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "title": "小剪"
+    },
+    "npmRebuild": false
+  },
+  "author": "Ksssvd"
+}

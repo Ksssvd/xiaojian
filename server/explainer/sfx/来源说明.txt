@@ -1,0 +1,2 @@
+这 12 个短音效用开源工具 earshot 1.0.0（https://github.com/Leonxlnx/earshot ，MIT 许可，Copyright (c) 2026 Leon Lin）
+在本机生成，其说明写明生成的音效可免署名商用。之后用 scripts/build-sfx.mjs 统一了格式和响度。

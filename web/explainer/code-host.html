@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; connect-src 'none'; media-src 'none';" />
+<title>小剪 · 实验模式代码成片</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #000; }
+  * { box-sizing: border-box; }
+  #stage { position: relative; overflow: hidden; background: #0e1015; color: #fff;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #dom { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #cap { position: absolute; left: 50%; bottom: 7.5%; transform: translateX(-50%); max-width: 88%; text-align: center;
+    background: rgba(12, 14, 18, 0.82); color: #fff; font-weight: 600; line-height: 1.38;
+    border-radius: 14px; text-wrap: balance; width: max-content; z-index: 10; }
+  #cap:empty { display: none; }
+</style>
+<style id="user-css"></style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="canvas"></canvas>
+  <div id="dom"></div>
+  <div id="cap"></div>
+</div>
+<script type="module">
+  import { clamp, easeOut, easeInOut, spring, rng, captionChunks, captionMax } from './kit.js';
+
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('canvas');
+  const dom = document.getElementById('dom');
+  const capEl = document.getElementById('cap');
+  const userCss = document.getElementById('user-css');
+  const ctx = canvas.getContext('2d');
+
+  const lerp = (a, b, t) => a + (b - a) * clamp(t);
+  const easeOutBack = (t) => {
+    const x = clamp(t);
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * ((x - 1) ** 3) + c1 * ((x - 1) ** 2);
+  };
+  function roundRect(c, x, y, w, h, r = 16) {
+    const rr = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + rr, y);
+    c.arcTo(x + w, y, x + w, y + h, rr);
+    c.arcTo(x + w, y + h, x, y + h, rr);
+    c.arcTo(x, y + h, x, y, rr);
+    c.arcTo(x, y, x + w, y, rr);
+    c.closePath();
+  }
+  function wrapText(c, text, x, y, maxW, lineH) {
+    const chars = [...String(text || '')];
+    const lines = [];
+    let cur = '';
+    for (const ch of chars) {
+      if (ch === '\n') { lines.push(cur); cur = ''; continue; }
+      const test = cur + ch;
+      if (cur && c.measureText(test).width > maxW) { lines.push(cur); cur = ch; }
+      else cur = test;
+    }
+    if (cur) lines.push(cur);
+    lines.forEach((line, i) => c.fillText(line, x, y + i * lineH));
+    return lines.length;
+  }
+
+  const HLP = { clamp, lerp, easeOut, easeInOut, easeOutBack, spring, rng, roundRect, wrapText };
+
+  let currentSpec = null;
+  let renderFn = null;
+  let chunks = [];
+
+  window.loadCodeFilm = async (spec) => {
+    currentSpec = spec;
+    const W = spec.width;
+    const H = spec.height;
+    stage.style.width = `${W}px`;
+    stage.style.height = `${H}px`;
+    canvas.width = W;
+    canvas.height = H;
+    dom.innerHTML = '';
+    userCss.textContent = String(spec.css || '');
+    const u = Math.min(W, H) / 100;
+    capEl.style.fontSize = `${(W > H ? 4.2 : 4.8) * u}px`;
+    capEl.style.padding = `${1.1 * u}px ${2.4 * u}px`;
+    chunks = spec.captions !== false && spec.narration
+      ? captionChunks(spec.narration, captionMax(H >= W))
+      : [];
+    try {
+      const factory = new Function(
+        'ctx', 'W', 'H', 'dom', 'HLP',
+        `"use strict";\n${spec.code}\n;if (typeof renderFrame !== "function") throw new Error("缺少 renderFrame(t, dur) 函数"); return renderFrame;`,
+      );
+      renderFn = factory(ctx, W, H, dom, HLP);
+      await document.fonts.ready;
+      return { ok: true };
+    } catch (err) {
+      renderFn = null;
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
+
+  window.seekCode = async (t) => {
+    if (!renderFn || !currentSpec) return { ok: false, error: '代码动画尚未加载' };
+    try {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, currentSpec.width, currentSpec.height);
+      renderFn(t, currentSpec.duration);
+      ctx.restore();
+      if (chunks.length) {
+        const audioStart = currentSpec.audioStart || 0;
+        const audioDur = currentSpec.audioDur || currentSpec.duration;
+        const k = (t - audioStart) / Math.max(audioDur, 0.01);
+        const chunk = chunks.find((c) => k >= c.start && k < c.end);
+        capEl.textContent = chunk ? chunk.text : '';
+      } else {
+        capEl.textContent = '';
+      }
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return { ok: true };
+    } catch (err) {
+      try { ctx.restore(); } catch {}
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
+
+  window.codeHostReady = true;
+</script>
+</body>
+</html>

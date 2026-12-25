@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小剪 · AI 剪辑 Agent</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-view="home">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.2 12 4.5l8 6.7V19a1.2 1.2 0 0 1-1.2 1.2H5.2A1.2 1.2 0 0 1 4 19z"/><path d="M9.5 15.5h5"/></symbol>
+      <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6.5" cy="7" r="2.6"/><circle cx="6.5" cy="17" r="2.6"/><path d="M8.8 8.4 20 16.5M8.8 15.6 20 7.5"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4.5v4h4"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 5.5 18.5 18 12 15l-6.5 3z" fill="currentColor"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7.5" y="7.5" width="9" height="9" rx="1.5" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.5 6v12l10-6z" fill="currentColor" stroke-linejoin="round"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6.5v11M15 6.5v11" stroke-width="2.6"/></symbol>
+      <symbol id="i-start" viewBox="0 0 24 24"><path d="M7 6.5v11M17.5 6.5v11L10 12z"/></symbol>
+      <symbol id="i-end" viewBox="0 0 24 24"><path d="M17 6.5v11M6.5 6.5v11L14 12z"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M9 12h6"/></symbol>
+      <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M9 12h6M12 9v6"/></symbol>
+      <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4.5 6v12M19.5 6v12M8 12h8M10 9.5 7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5"/></symbol>
+      <symbol id="i-film" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="13" rx="2.5"/><path d="M10.5 9.5v5l4-2.5z"/></symbol>
+      <symbol id="i-text" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h3.5l2 2H18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24"><path d="m5 19 1-4L16 5l3 3L9 18z"/><path d="m14 7 3 3"/></symbol>
+      <symbol id="i-caption" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="13" rx="2.5"/><path d="M7.5 14.5h5M15 14.5h1.5"/></symbol>
+      <symbol id="i-card" viewBox="0 0 24 24"><path d="M12 4.5 14 10l5.5 2-5.5 2-2 5.5L10 14l-5.5-2L10 10z"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v10M8 11.5l4 4 4-4M5 19h14"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
+      <symbol id="i-left" viewBox="0 0 24 24"><path d="m14 7-5 5 5 5"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5"/></symbol>
+      <symbol id="i-side" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M9.5 5v14"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.5 6.5l1.4 1.4M16.1 16.1l1.4 1.4M6.5 17.5l1.4-1.4M16.1 7.9l1.4-1.4"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></symbol>
+    </defs>
+  </svg>
+
+  <nav class="rail">
+    <img class="rail-logo" src="icon.png" alt="小剪" />
+    <button class="rail-btn on" id="nav-home"><svg><use href="#i-home"/></svg><span>首页</span></button>
+    <button class="rail-btn" id="nav-work"><svg><use href="#i-cut"/></svg><span>剪辑</span></button>
+    <i class="rail-gap"></i>
+    <button class="rail-btn" id="reset-btn" title="清空剪辑产物和对话，保留素材"><svg><use href="#i-reset"/></svg><span>重置会话</span></button>
+    <button class="rail-btn" id="settings-btn" title="填写模型 API Key" hidden><svg><use href="#i-gear"/></svg><span>设置</span></button>
+  </nav>
+
+  <section class="chat" aria-label="对话">
+    <header class="chat-head">
+      <img src="icon.png" alt="" /><b>小剪</b>
+      <span id="busy-dot" class="busy-dot" hidden></span>
+      <button class="btn to-stage" id="to-stage">看成片<svg><use href="#i-right"/></svg></button>
+    </header>
+    <h1 class="hello" id="hello">今天想剪点什么？</h1>
+    <p class="hello-sub">拖入视频，用一句话说清楚想怎么剪</p>
+    <div id="messages" class="messages"></div>
+    <div class="chat-empty"><img src="icon.png" alt="" /><b>说一句话，小剪就开始剪</b><p>先放一条视频，再告诉它想怎么剪。做完的每一版都会留着，随时能退回。</p></div>
+    <div class="composer">
+      <div class="chips" id="chips">
+        <button class="chip" data-say="剪掉废话和长停顿，节奏紧凑点"><svg><use href="#i-cut"/></svg>剪掉废话</button>
+        <button class="chip" data-say="加字幕"><svg><use href="#i-caption"/></svg>加字幕</button>
+        <button class="chip" data-needs-app data-say="加动画卡片和重点词字幕，更有网感"><svg><use href="#i-card"/></svg>加动画卡片</button>
+        <button class="chip" data-say="调成暖色电影感"><svg><use href="#i-sun"/></svg>暖色电影感</button>
+      </div>
+      <div class="exp-bar" id="exp-bar" hidden>
+        <span><strong>实验模式</strong>：AI 自由编写 HTML/Canvas 动画代码逐帧渲染（耗时较长、偶尔需重试）</span>
+        <button type="button" id="exp-sample">填入示例</button>
+      </div>
+      <div class="box">
+        <div id="source-list" class="source-list"></div>
+        <textarea id="chat-input" rows="1" placeholder="告诉小剪你想怎么剪…"></textarea>
+        <div class="box-row">
+          <button class="round" id="add-btn" title="添加视频、音频或图片" aria-label="添加素材"><svg><use href="#i-plus"/></svg></button>
+          <button class="exp-toggle" id="exp-toggle" data-needs-app type="button" aria-pressed="false" title="开启后由 AI 自由编写 HTML/Canvas 动画代码并逐帧渲染，画面上限更高但耗时会更长">实验模式</button>
+          <span class="box-hint">Shift + ↵ 换行，↵ 发送</span>
+          <button id="send-btn" class="send" aria-label="发送"><svg><use href="#i-send"/></svg></button>
+        </div>
+      </div>
+      <div class="ideas" id="ideas">
+        <button data-say="去废话 + 字幕 + 电影感调色，一条龙"><svg><use href="#i-film"/></svg>口播一条龙：去废话 + 字幕 + 电影感调色</button>
+        <button data-needs-app data-say="剪掉废话和停顿，加爆款高亮字幕和动画卡片，更有网感"><svg><use href="#i-card"/></svg>网感口播：剪废话 + 重点词字幕 + 动画卡片</button>
+        <button data-needs-app data-say="做一条 30 秒竖屏知识科普动画，主题：【如：为什么咖啡越喝越困】，讲清：【3 个原因和解决办法】，开头 3 秒先抛反常识问题"><svg><use href="#i-text"/></svg>知识科普动画（按 Tab 填空）：30 秒竖屏，开头 3 秒抛钩子</button>
+        <button data-needs-app data-say="做一条 30 秒竖屏产品介绍动画，介绍【产品或工具名】，核心卖点：【卖点1、卖点2、卖点3】，结尾引导体验"><svg><use href="#i-sun"/></svg>产品介绍动画（按 Tab 填空）：30 秒竖屏，突出核心卖点</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="stage" aria-label="剪辑台">
+    <header class="stage-head">
+      <button class="icon-btn" id="fold-btn" title="收起 / 展开对话" aria-label="收起或展开对话"><svg><use href="#i-side"/></svg></button>
+      <div class="tabs" role="tablist">
+        <button id="tab-final" class="tab active" role="tab" aria-selected="true"><svg><use href="#i-film"/></svg>成片</button>
+        <button id="tab-review" class="tab" role="tab" aria-selected="false"><svg><use href="#i-text"/></svg>文字稿</button>
+        <button id="tab-storyboard" class="tab" role="tab" aria-selected="false" hidden><svg><use href="#i-card"/></svg>分镜</button>
+        <button id="tab-media" class="tab" role="tab" aria-selected="false"><svg><use href="#i-folder"/></svg>素材<em id="media-count"></em></button>
+      </div>
+      <span id="job-status" class="job-status" hidden></span>
+    </header>
+
+    <div class="pane" id="pane-final">
+      <div class="bar" id="final-card">
+        <strong id="final-title"></strong><span id="final-duration" class="tag"></span>
+        <i class="bar-gap"></i>
+        <div id="version-bar" class="version-bar" hidden>
+          <button id="undo-btn" title="退回上一版成品" aria-label="上一版"><svg><use href="#i-left"/></svg></button>
+          <span id="version-label"></span>
+          <button id="redo-btn" title="回到后一版成品" aria-label="下一版"><svg><use href="#i-right"/></svg></button>
+        </div>
+        <div class="menu-wrap" id="export-wrap" hidden>
+          <button class="btn green" id="export-menu-btn">导出<svg><use href="#i-chev"/></svg></button>
+          <div class="menu" id="export-menu" hidden>
+            <a id="download-btn" href="/files/edit/final.mp4" download="final.mp4">下载视频（MP4）</a>
+            <button id="export-btn" hidden>保存视频到「下载」</button>
+            <button id="srt-btn" title="字幕文件可以拖进剪映、PR 等软件继续改">保存字幕文件（SRT）</button>
+          </div>
+        </div>
+      </div>
+      <div class="canvas" id="canvas">
+        <video id="final-video" playsinline></video>
+        <div class="canvas-empty" id="canvas-empty"><svg><use href="#i-film"/></svg><b>成片会出现在这里</b><p>放一条有人说话的视频，说一句想怎么剪就行</p><button class="btn black" data-pick>选择视频</button></div>
+      </div>
+      <div class="dock" id="dock" hidden>
+        <button data-go="text"><svg><use href="#i-pen"/></svg>改文字稿</button>
+        <button data-go="styles"><svg><use href="#i-caption"/></svg>字幕样式</button>
+        <button data-go="cards"><svg><use href="#i-card"/></svg>动画卡片</button>
+      </div>
+      <div class="dock" id="anim-dock" hidden>
+        <button data-anim-go="shots"><svg><use href="#i-pen"/></svg>分镜微调</button>
+        <button data-anim-go="style"><svg><use href="#i-sun"/></svg>换风格 / 配音</button>
+      </div>
+      <div class="dock" id="code-dock" hidden>
+        <button id="code-view-btn"><svg><use href="#i-text"/></svg>查看源码</button>
+        <button id="code-edit-btn" data-needs-app><svg><use href="#i-pen"/></svg>继续改动画</button>
+      </div>
+      <div class="timeline" id="timeline" hidden>
+        <div class="transport">
+          <span class="clock"><b id="t-now">00:00.00</b> / <span id="t-all">00:00.00</span></span>
+          <div class="keys">
+            <button class="icon-btn" id="to-start" aria-label="回到开头"><svg><use href="#i-start"/></svg></button>
+            <button class="play" id="play-btn" aria-label="播放"><svg><use href="#i-play"/></svg></button>
+            <button class="icon-btn" id="to-end" aria-label="跳到结尾"><svg><use href="#i-end"/></svg></button>
+          </div>
+          <div class="zoom">
+            <button class="icon-btn" id="zoom-out" aria-label="缩小时间线"><svg><use href="#i-minus"/></svg></button>
+            <input id="zoom" type="range" min="1" max="6" step="0.1" value="1" aria-label="时间线缩放" />
+            <button class="icon-btn" id="zoom-in" aria-label="放大时间线"><svg><use href="#i-zoom"/></svg></button>
+            <button class="icon-btn" id="zoom-fit" aria-label="显示全部"><svg><use href="#i-fit"/></svg></button>
+          </div>
+        </div>
+        <div class="tl-scroll" id="tl-scroll">
+          <div class="tl-inner" id="tl-inner">
+            <div class="ruler" id="ruler"></div>
+            <div class="strip"><canvas id="strip"></canvas><span class="strip-label" id="strip-label"></span></div>
+            <i class="head" id="head"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pane" id="review-view" hidden></div>
+
+    <div class="pane" id="pane-storyboard" hidden></div>
+
+    <div class="pane media" id="pane-media" hidden>
+      <div id="dropzone" class="dropzone">
+        <input id="file-input" type="file" accept="video/*,audio/*,image/*" multiple hidden />
+        <svg><use href="#i-plus"/></svg>
+        <p><strong>拖入视频</strong> 或 点击选择</p>
+        <p class="hint" id="drop-hint">上传后自动转写文字稿</p>
+      </div>
+      <div id="media-grid" class="media-grid"></div>
+    </div>
+  </section>
+
+  <div class="drop-cover" id="drop-cover" hidden><div><span class="file-ico"><svg><use href="#i-film"/></svg></span><b>松手就导入</b><p>视频、音频、图片都可以，能一次放多个</p></div></div>
+
+  <div id="settings-modal" class="modal" hidden>
+    <div class="modal-card">
+      <button class="icon-btn modal-x" id="settings-x" aria-label="关闭"><svg><use href="#i-x"/></svg></button>
+      <h2>设置</h2>
+      <p class="hint" id="settings-intro">小剪需要模型 API Key 才能转写和剪辑。Key 只保存在这台电脑上。</p>
+      <div id="settings-fields"></div>
+      <div id="settings-status" class="settings-status"></div>
+      <div class="modal-actions">
+        <button id="settings-check" class="btn">检测 Key</button><i class="bar-gap"></i>
+        <button id="settings-cancel" class="btn">关闭</button>
+        <button id="settings-save" class="btn black">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="reset-modal" class="modal" role="alertdialog" aria-labelledby="reset-title" hidden>
+    <div class="modal-card small">
+      <h2 id="reset-title">重置会话？</h2>
+      <p class="modal-text">对话和做好的每一版成片都会清空，不能恢复。素材、文字稿、改过的错字，和文字稿页里还没出片的修改会保留；已经保存到「下载」的视频不受影响。</p>
+      <div class="modal-actions">
+        <button id="reset-no" class="btn">取消</button>
+        <button id="reset-yes" class="btn danger">清空</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="code-modal" class="modal" role="dialog" aria-labelledby="code-modal-title" hidden>
+    <div class="modal-card code-modal-card">
+      <button class="icon-btn modal-x" id="code-modal-x" aria-label="关闭"><svg><use href="#i-x"/></svg></button>
+      <h2 id="code-modal-title">实验模式 · 动画源码</h2>
+      <p class="hint" id="code-modal-meta"></p>
+      <pre class="code-pre" id="code-modal-pre"></pre>
+      <div class="modal-actions">
+        <button id="code-copy-btn" class="btn">复制代码</button>
+        <button id="code-download-btn" class="btn black">下载离线网页（HTML）</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="player.js"></script>
+  <script src="app.js"></script>
+  <script type="module" src="review.js"></script>
+  <script type="module" src="storyboard.js"></script>
+</body>
+</html>

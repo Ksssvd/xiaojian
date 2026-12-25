@@ -1,0 +1,15 @@
+node_modules/
+workspace/
+.sessions/
+.env
+.venv/
+__pycache__/
+py/models/
+.DS_Store
+eval/.runs/
+dist/
+vendor/
+
+# 评测跑出来的结果，不入库
+eval/results*.json
+eval/template_choice/results.json

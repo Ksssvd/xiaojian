@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小剪，打几个字就能剪视频</title>
+<meta name="description" content="小剪是 Mac 上的 AI 剪辑软件。把口播视频拖进来，写一句想怎么剪，废话、口误和停顿都替你剪干净。">
+<meta name="theme-color" content="#f5f7fd">
+<meta property="og:title" content="小剪，打几个字就能剪视频">
+<meta property="og:description" content="把口播视频拖进来，写一句想怎么剪。Mac 上的免费开源剪辑软件。">
+<meta property="og:image" content="https://ksssvd.github.io/xiaojian/share.jpg">
+<meta property="og:url" content="https://ksssvd.github.io/xiaojian/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="40" height="40">小剪</a>
+  <nav><a href="#cutout">怎么剪</a><a href="#words">改文字稿</a><a href="#anim">做动画</a><a href="#cost">费用和隐私</a><a href="https://github.com/Ksssvd/xiaojian">源码</a></nav>
+</header>
+<main>
+<section class="hero" id="top">
+  <div class="glass" aria-hidden="true"><img class="blue" src="assets/blue.webp" alt=""><img class="pink" src="assets/pink.webp" alt=""></div>
+  <div class="intro">
+    <h1>打几个字，<br>视频就剪好了</h1>
+    <p>把口播视频拖进小剪，写一句想怎么剪。<br>废话、口误和停顿，它替你剪干净。</p>
+    <div class="act"><a class="btn" href="#install">下载 Mac 版</a><span>免费，开源</span></div>
+  </div>
+</section>
+
+<section class="cut" id="cutout">
+  <div class="hold">
+    <div class="film"><canvas id="strip" width="1760" height="990" role="img" aria-label="一排玻璃片段：粉色的四段是废话、口误和停顿，被抽出来；蓝色的五段合拢成一条"></canvas>
+      <ul id="tags"><li>那个，第一个坑是是光线</li><li>嗯</li><li>然后第三个坑是<br>声音，啊，不对</li><li>停顿 1.2 秒</li></ul></div>
+    <div class="lines" id="lines"><h2 class="on">一条 37.7 秒的口播</h2><h2>废话、<wbr>口误和停顿，<wbr>挑出来</h2><h2>剩下的合上，<wbr>22 秒</h2></div>
+  </div>
+</section>
+
+<section class="demo" id="demo">
+  <div class="stick">
+    <div class="caps"><h2 class="on">写一句，<wbr>想怎么剪</h2><h2>它边剪，<wbr>边告诉你剪了哪里</h2><h2>剪完就能看，<wbr>也能接着改</h2></div>
+    <div class="win"><div class="cam">
+      <img src="assets/ui-02.webp" alt="小剪首页，输入框里写着：剪掉废话、口误和长停顿，加重点词字幕和动画卡片，更有网感">
+      <img src="assets/ui-03.webp" alt="小剪正在剪辑，左边逐条写出删了哪几句">
+      <div class="done"><img src="assets/ui-04.webp" alt="剪完的界面，成片 22 秒"><video id="cut" src="assets/cut.mp4" muted loop playsinline preload="auto" aria-label="22 秒的成片"></video></div>
+    </div></div>
+    <div class="foot"><button id="snd">听成片的声音</button><p>人物是插画，配音是合成的。剪辑、字幕和动画卡片由小剪完成。</p></div>
+  </div>
+</section>
+
+<section class="split" id="words">
+  <div class="txt"><h2>剪错了，<br>点一下就回来</h2><p>剪掉的字都划着线留在文字稿里，拿不准的会问你。改完重新出片，不花模型的钱。</p></div>
+  <div class="shot"><img src="assets/ui-06.webp" alt="小剪的文字稿页面：删掉的字划着线，拿不准的一句标成黄色，等你决定" width="2880" height="1800" loading="lazy"></div>
+</section>
+
+<section class="anim" id="anim">
+  <h2>没拍素材，<wbr>也能出一条片</h2>
+  <p>打一句想讲什么，小剪写稿、配音、配乐，做成动画。四种风格，点一条听听看。</p>
+  <div class="shelf" id="reel">
+    <button aria-label="打开活泼撞色样片的声音" style="--pic:url(assets/pop.jpg)"><video src="assets/pop.mp4" poster="assets/pop.jpg" muted loop playsinline preload="none"></video><span>活泼撞色</span></button>
+    <button aria-label="打开简洁商务样片的声音" style="--pic:url(assets/clean.jpg)"><video src="assets/clean.mp4" poster="assets/clean.jpg" muted loop playsinline preload="none"></video><span>简洁商务</span></button>
+    <button aria-label="打开暖白纸感样片的声音" style="--pic:url(assets/paper.jpg)"><video src="assets/paper.mp4" poster="assets/paper.jpg" muted loop playsinline preload="none"></video><span>暖白纸感</span></button>
+    <button class="wide" aria-label="打开暗夜科技样片的声音" style="--pic:url(assets/night.jpg)"><video src="assets/night.mp4" poster="assets/night.jpg" muted loop playsinline preload="none"></video><span>暗夜科技</span></button>
+  </div>
+</section>
+
+<section class="split flip" id="scenes">
+  <div class="shot"><img src="assets/ui-10.webp" alt="小剪的分镜页面：每个镜头的口播词和标题都能改，也能让 AI 只重做这一个镜头" width="2880" height="1800" loading="lazy"></div>
+  <div class="txt"><h2>哪个镜头不满意，<br>只重做哪个</h2><p>每个镜头的口播词和标题都摊开给你改。也能让 AI 单独重做一个，其余的不动。</p></div>
+</section>
+
+<section class="price" id="cost">
+  <h2>剪一次口播，<br>约 5 到 8 分钱</h2>
+  <div><p>不含转文字。10 分钟录音转成文字约 2 毛，做一条 30 秒动画约 2 到 3 分。</p><p>小剪免费，没有会员。用你自己的阿里百炼 Key，用多少由阿里直接收多少。</p></div>
+</section>
+
+<section class="keep" id="privacy">
+  <h2>原视频不离开你的 Mac</h2>
+  <div class="two"><div><h3>留在你的 Mac 上</h3><ul><li>原视频</li><li>剪好的成片</li><li>你的 Key</li></ul></div>
+  <div><h3>会发给阿里百炼</h3><ul><li>声音<small>用来转成文字</small></li><li>文字稿<small>用来决定怎么剪</small></li><li>你写的要求和稿子<small>做动画时用</small></li></ul></div></div>
+</section>
+
+<section class="install" id="install">
+  <img src="assets/whole.webp" alt="" width="2400" height="1350" loading="lazy">
+  <div class="in"><div><h2>装上，<wbr>剪第一条</h2><a class="btn" id="get" href="https://github.com/Ksssvd/xiaojian/releases/latest">下载 Mac 版</a></div>
+    <ol><li>下载安装包，约 200 MB，只支持 Apple M 系列芯片。</li><li>拖进「应用程序」，双击打开。已通过苹果签名和公证。</li><li>到<a href="https://bailian.console.aliyun.com/">阿里百炼</a>申请一个 Key，填进去就能用。</li></ol></div>
+  <footer>小剪按 GPL-3.0 协议开源<a href="https://github.com/Ksssvd/xiaojian">看源码</a><a href="https://github.com/Ksssvd/xiaojian/issues">提问题</a></footer>
+</section>
+</main>
+<script src="site.js"></script>
+</body>
+</html>
