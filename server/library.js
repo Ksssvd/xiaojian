@@ -2,7 +2,7 @@
 // 应用重启后据此恢复。原子写入（先写 .tmp 再 rename），损坏时备份后按空表启动。
 import fs from 'node:fs';
 import path from 'node:path';
-import { session, WORKSPACE } from './state.js';
+import { finalUrl, session, WORKSPACE } from './state.js';
 
 export const SCHEMA_VERSION = 1;
 const CHAT_LIMIT = 300;
@@ -15,6 +15,9 @@ function serializeVideo(v) {
   const { words, status, error, loud, loudTask, ...rest } = v; // 文字稿另有缓存文件，状态和音量分析重启后重算
   return rest;
 }
+
+/** 超出保留条数的聊天里，用户说过的话和加回过的内容要留着 */
+const olderOf = (key) => [...session.older[key], ...session[key].slice(0, -CHAT_LIMIT).filter((c) => c.role === 'user' || c.source)];
 
 export function serialize() {
   return {
@@ -30,6 +33,7 @@ export function serialize() {
     videos: [...session.videos.values()].map(serializeVideo),
     chat: session.chat.slice(-CHAT_LIMIT),
     guestChat: session.guestChat.slice(-CHAT_LIMIT),
+    older: { chat: olderOf('chat'), guestChat: olderOf('guestChat') },
   };
 }
 
@@ -112,6 +116,8 @@ export function applyLibrary(data) {
   session.outCount = data.outCount || 0;
   session.chat = Array.isArray(data.chat) ? data.chat : [];
   session.guestChat = Array.isArray(data.guestChat) ? data.guestChat : [];
+  session.older = { chat: [], guestChat: [] };
+  for (const key of Object.keys(session.older)) if (Array.isArray(data.older?.[key])) session.older[key] = data.older[key];
   const sources = [];
   for (const v of data.videos) {
     if (!v?.id || !v.path || !fs.existsSync(v.path)) continue;
@@ -119,6 +125,9 @@ export function applyLibrary(data) {
     session.videos.set(v.id, restored);
     if (v.kind === 'source' && v.hasAudio) sources.push(restored);
   }
+  // 旧版没记说话时有哪些素材：按现有的算，以后再导入的不受这些话管
+  const had = [...session.videos.values()].filter((v) => v.kind === 'source').map((v) => v.id);
+  for (const c of [...session.chat, ...session.guestChat, ...session.older.chat, ...session.older.guestChat]) if (c?.role === 'user') c.had ||= had;
   // 成品版本：对应文件还在的才保留，当前版本的位置跟着调整；旧版登记表没有这一项，用当时的成品补一版
   const fin = data.final;
   const hasVersions = Array.isArray(data.versions) && data.versions.length > 0;
@@ -130,7 +139,7 @@ export function applyLibrary(data) {
   const cur = session.versions[session.versionIndex];
   // 放不回去（磁盘满）就先不显示成品，版本记录照样留着，下次打开再放一次
   const ok = cur && restoreFinalFile(session.videos.get(cur.videoId));
-  session.final = !ok ? null : fin?.videoId === cur.videoId ? fin : { videoId: cur.videoId, url: `/files/edit/final.mp4?t=${Date.now()}`, duration: cur.duration ?? session.videos.get(cur.videoId).duration };
+  session.final = !ok ? null : fin?.videoId === cur.videoId ? fin : { videoId: cur.videoId, url: finalUrl(cur.videoId), duration: cur.duration ?? session.videos.get(cur.videoId).duration };
   session.agentNotes = Array.isArray(data.agentNotes) ? data.agentNotes : [];
   session.explainerDraft = data.explainerDraft || null;
   session.guestDraft = data.guestDraft || null;

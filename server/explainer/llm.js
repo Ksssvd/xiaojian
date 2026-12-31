@@ -2,6 +2,7 @@
 import { resolveModel } from '../agent.js';
 import { explainApiError, errorFields } from '../apiErrors.js';
 import { providerName } from '../providerOptions.js';
+import { settle } from './cost.js';
 import { sleep, throwIfStopped, withTaskSignal } from '../task.js';
 
 // 官方牌价（元 / 百万 token；百炼忙时价，2026-10-15 抄自百炼价格页）。没列的模型费用记为 null
@@ -22,6 +23,7 @@ export function priceOf(spec, usage) {
  * 返回 { text, usage, cost, model, ms }
  */
 export async function chat({ messages, model, json = false, temperature = 0.5, timeoutMs = 90_000, retries = 1, signal: given }) {
+  settle();
   const signal = withTaskSignal(given);
   const ep = model ? resolveModel(model) : resolveModel();
   const body = { model: ep.model, messages, temperature };

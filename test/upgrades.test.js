@@ -25,6 +25,7 @@ const { validateCodeFilmCode, createCodeFilm, buildStandaloneHtml } = await impo
 const { commitVersion } = await import('../server/editor.js');
 const { fitCards } = await import('../server/inserts.js');
 const { startServer, stopServer } = await import('../server/index.js');
+const { defaultCacheFile } = await import('../server/transcribe.js');
 
 const ff = (...a) => execFileSync(ffmpegPath(), ['-y', '-v', 'error', ...a], { maxBuffer: 1 << 28 });
 
@@ -113,6 +114,10 @@ test('fitCards 批量窗口复用：3 张卡片只调 1 次 inspectBatch，自�
     words: [{ w: '提升', s: 0.5, e: 0.9 }, { w: '35%', s: 0.9, e: 1.4 }],
   };
   session.videos.set(v.id, v);
+  // 后面重启服务会重新取文字稿：备好现成结果，不去联网转写
+  const cache = defaultCacheFile(srcPath);
+  fs.mkdirSync(path.dirname(cache), { recursive: true });
+  fs.writeFileSync(cache, JSON.stringify({ language: 'zh', words: v.words }));
 
   let batchCalls = 0;
   let batchSize = 0;

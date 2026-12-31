@@ -14,7 +14,7 @@ const { remapWords, chunkWords } = await import('../server/subs.js');
 const { layoutShots, LEAD_IN, MIN_SHOT } = await import('../server/explainer/timeline.js');
 const { normalizeStoryboard, guardFacts, cleanNarration, MIN_SHOTS, MAX_SHOTS } = await import('../server/explainer/validate.js');
 const { TEMPLATES } = await import('../web/explainer/catalog.js');
-const { explainApiError, QUOTA_MSG, BAD_KEY_MSG } = await import('../server/apiErrors.js');
+const { explainApiError, QUOTA_MSG, ARREARS_MSG, BAD_KEY_MSG } = await import('../server/apiErrors.js');
 const { nextOutputId } = await import('../server/state.js');
 
 // 固定种子的伪随机数生成器（Mulberry32），失败时 100% 可复现
@@ -209,7 +209,7 @@ test('属性 6（200 轮）：额度耗尽永不误报 Key 无效，限流永不
     const st = statuses[Math.floor(rng() * statuses.length)];
     const qc = quotaCodes[Math.floor(rng() * quotaCodes.length)];
     const qr = explainApiError(st, qc, 'detail');
-    assert.equal(qr.message, QUOTA_MSG);
+    assert.equal(qr.message, qc === 'Arrearage' ? ARREARS_MSG : QUOTA_MSG);
     assert.equal(qr.fatal, true);
     assert.notEqual(qr.message, BAD_KEY_MSG);
 

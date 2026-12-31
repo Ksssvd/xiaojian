@@ -7,7 +7,8 @@ import path from 'node:path';
 import WebSocket from 'ws';
 import { ROOT, WORKSPACE } from './state.js';
 import { ffmpegPath, fromStart, run, soundOf } from './media.js';
-import { explainApiError } from './apiErrors.js';
+import { errorFields, explainApiError } from './apiErrors.js';
+import { fixNumberStarts } from './audioLevel.js';
 
 const ASR_URL = 'wss://dashscope.aliyuncs.com/api-ws/v1/inference/';
 // 用带日期的版本：和 fun-asr-realtime 是同一个模型，但在百炼控制台是单独一行额度开关（2026-11-02 实测别名仍被拦时它已可用）
@@ -82,7 +83,7 @@ async function cloudTranscribe(mediaPath, map, onProgress) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const sentences = await streamAsr(pcm, onProgress);
-      return { language: 'zh', duration, provider: `bailian:${ASR_MODEL()}`, words: sentencesToWords(sentences) };
+      return { language: 'zh', duration, provider: `bailian:${ASR_MODEL()}`, words: fixNumberStarts(sentencesToWords(sentences), pcm) };
     } catch (err) {
       lastErr = err;
       if (err.fatal) break; // Key 错误这类重试也没用
@@ -188,8 +189,13 @@ function streamAsr(pcm, onProgress) {
         fail(Object.assign(new Error(`云端转写失败：${e.message}`), { fatal: e.fatal }));
       }
     });
-    ws.on('unexpected-response', (_req, res) => {
-      const e = explainApiError(res.statusCode);
+    ws.on('unexpected-response', async (_req, res) => {
+      let raw = ''; // 欠费、没额度这类原因写在正文里，只看状态码分不出来
+      try { for await (const part of res) if (raw.length < 10_000) raw += part; } catch { /* 正文没收全就只看状态码 */ }
+      let data = null;
+      try { data = JSON.parse(raw); } catch { /* 不是 JSON */ }
+      const { code, message } = errorFields(data);
+      const e = explainApiError(res.statusCode, code, message);
       fail(Object.assign(new Error(`连接转写服务失败：${e.message}`), { fatal: e.fatal }));
     });
     ws.on('error', (err) => fail(new Error(`连接转写服务失败: ${err.message}`)));

@@ -58,6 +58,7 @@ export class XiaojianProvider extends OpenAIProvider {
         const { code, message } = errorFields(data);
         const e = explainApiError(res.status, code, message, providerName(this.spec));
         throw Object.assign(new Error(e.message), {
+          fatal: e.fatal, // 欠费、Key 无效这类：调用方要马上停下说清楚，不能当成"没答上来"
           transient: !e.fatal && (res.status === 429 || res.status >= 500),
           tooLong: [400, 413, 422].includes(res.status) && isTooLong(code, message),
         });
@@ -86,7 +87,7 @@ export class XiaojianProvider extends OpenAIProvider {
           if (ev.error) {
             const { code, message } = errorFields(ev);
             const e = explainApiError(Number(ev.error.status) || 500, code, message, providerName(this.spec));
-            throw Object.assign(new Error(e.message), { transient: !e.fatal && !isTooLong(code, message), tooLong: isTooLong(code, message) });
+            throw Object.assign(new Error(e.message), { fatal: e.fatal, transient: !e.fatal && !isTooLong(code, message), tooLong: isTooLong(code, message) });
           }
           if (ev.usage) usage = ev.usage; // 用量在最后一块里给，那一块没有 choices
           const choice = ev.choices?.[0];

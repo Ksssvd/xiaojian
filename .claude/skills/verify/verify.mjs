@@ -214,8 +214,10 @@ async function macFlow() {
   await page.click('#nav-work');
   await page.click('#tab-review');
   await page.wait('文字稿', "!document.querySelector('#rv-main').hidden");
-  await page.click('#rv-sub');
-  const subtitle = await page.run("document.querySelector('#rv-sub').checked");
+  // 先带着字幕试停止：不带字幕的一秒内就出完，来不及点
+  const wasOn = await page.run("document.querySelector('#rv-sub').checked");
+  if (!wasOn) await page.click('#rv-sub');
+  await page.click('#rv-pace [data-pace=relaxed]'); // 稿子有变化才能出片，停下后换回来
   await page.click('#rv-render');
   await page.wait('开始出片', 'state.busy');
   await sleep(550); // 应用把头半秒内的第二下当成手快双击，不算停止
@@ -227,6 +229,9 @@ async function macFlow() {
   check('中途停止：停下了，原来的成片没变', /停下/.test(said) && st.final?.videoId === first.final.videoId && st.versions.list.length === first.versions.list.length, said.slice(-60));
   await page.shot('停止之后');
 
+  await page.click('#rv-pace [data-pace=natural]');
+  if (wasOn) await page.click('#rv-sub'); // 和原来的成片要不一样
+  const subtitle = await page.run("document.querySelector('#rv-sub').checked");
   await page.click('#rv-render', 2);
   await page.wait('开始出片', 'state.busy');
   await page.wait('出完片', IDLE, 60_000);

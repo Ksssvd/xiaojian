@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaojian-r5-test-'));
 Object.assign(process.env, {
   CLIP_WORKSPACE: path.join(TMP, 'workspace'), CLIP_CONFIG: path.join(TMP, 'config.json'), EXPORT_DIR: path.join(TMP, 'out'),
-  XIAOJIAN_LOCAL_TOKEN: 'r5-tok', DASHSCOPE_API_KEY: 'sk-r5-dummy', MODEL_ID: 'bailian:m',
+  XIAOJIAN_LOCAL_TOKEN: 'r5-tok', XIAOJIAN_SHARE_PORT: '3999', DASHSCOPE_API_KEY: 'sk-r5-dummy', MODEL_ID: 'bailian:m',
 });
 const { session, snapshot } = await import('../server/state.js');
 const editor = await import('../server/editor.js');
@@ -68,7 +68,7 @@ setFrameRenderer({
   async renderCodeFilm({ spec, outPath }) { await ff('-f', 'lavfi', '-i', `color=c=red:s=90x160:r=30:d=${spec.duration}`, ...X264, outPath); },
 });
 globalThis.fetch = async (url) => {
-  if (String(url).includes('/multimodal-generation/')) return new Response(JSON.stringify({ output: { audio: { url: 'http://wav/2' } } }));
+  if (String(url).includes('/SpeechSynthesizer')) return new Response(JSON.stringify({ output: { audio: { url: 'http://wav/2' } } }));
   if (String(url).startsWith('http://wav/')) return new Response(await ff('-f', 'lavfi', '-i', 'sine=f=300', '-t', '2', '-f', 'wav', '-'));
   throw new Error(`没有替身：${url}`);
 };
@@ -328,7 +328,7 @@ test('转写没配好：素材卡片上的说明和对话里一致，访客和�
     process.env.TRANSCRIBE_PROVIDER = 'cloud';
     process.env.PATH = '/nonexistent';
     const guest = await up({});
-    assert.match(guest, /告诉给你链接的人/);
+    assert.match(guest, /^暂时用不了，请联系发链接给你的人$/);
     delete process.env.XIAOJIAN_LOCAL_TOKEN;
     const mac = await up({});
     assert.match(mac, /「设置」/);
@@ -336,11 +336,4 @@ test('转写没配好：素材卡片上的说明和对话里一致，访客和�
     delete process.env.CLIP_CONFIG;
     assert.match(await up({}), /\.env/);
   } finally { Object.assign(process.env, keep); }
-});
-
-test('访客拿主人的动画编号去改口播：只说找不到，不透露有几个镜头', async () => {
-  fresh();
-  const p = await anim();
-  session.guest = true;
-  try { await assert.rejects(confirmAndRegister({ project_id: p.id, changes: [{ index: 99, narration: 'x' }] }, {}), /^Error: 找不到动画项目/); } finally { session.guest = false; }
 });

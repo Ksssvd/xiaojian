@@ -69,3 +69,34 @@ export function findLoudGaps(words, envelope, duration, { minGap = 0.3, margin =
   }
   return found;
 }
+
+const STEP = 320; // 16k 采样下的 20 毫秒
+/**
+ * 转写把"二〇一七年"写成"2017年"时，数字的起点常标晚零点几秒，压停顿会吃掉开头的字。
+ * 停顿紧挨着数字的那一截如果一直有声音，就把数字的起点挪到声音真正开始的地方。pcm：16k 单声道 16 位
+ */
+export function fixNumberStarts(words, pcm) {
+  const total = Math.floor(pcm.length / 2 / STEP);
+  const level = (k) => {
+    let sum = 0;
+    for (let i = k * STEP; i < (k + 1) * STEP; i++) { const x = pcm.readInt16LE(i * 2) / 32768; sum += x * x; }
+    return toDb(sum / STEP);
+  };
+  const late = words.flatMap((w, i) => (i && /^\d/.test(w.w) && w.s - words[i - 1].e > 0.2 ? [i] : []));
+  if (!late.length) return words;
+  const spoken = [];
+  for (const w of words) for (let k = Math.ceil(w.s * 50); k < Math.min(total, Math.floor(w.e * 50)); k += 3) spoken.push(level(k));
+  spoken.sort((a, b) => a - b);
+  const line = spoken[Math.floor(spoken.length / 2)] - 12;
+  return words.map((w, i) => {
+    if (!late.includes(i)) return w;
+    const from = Math.ceil(words[i - 1].e * 50);
+    let start = Math.min(total, Math.floor(w.s * 50));
+    // 字与字之间会有一下很轻的，连着 0.1 秒都没声音才算停顿到头了
+    for (let k = start - 1, quiet = 0; k >= from && quiet < 5; k--) {
+      if (level(k) > line) { start = k; quiet = 0; } else quiet++;
+    }
+    const s = Math.round(start * 20) / 1000;
+    return s < w.s - 0.04 ? { ...w, s } : w;
+  });
+}

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { WORKSPACE } from '../state.js';
+import { spent, syncCost } from './cost.js';
 
 export const SCHEMA_VERSION = 1;
 // 状态流转：preview（出了风格预览，等用户选）→ draft（可以开工）→ voiced（配音完成）→ rendered（成片）→ checked（已质检）
@@ -18,6 +19,7 @@ export function newProjectId() {
 export function saveProject(p) {
   const dir = projectDir(p.id);
   fs.mkdirSync(path.join(dir, 'audio'), { recursive: true });
+  syncCost(dir, p);
   const file = path.join(dir, 'project.json');
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ ...p, schema_version: SCHEMA_VERSION, updatedAt: new Date().toISOString() }, null, 1));
@@ -32,6 +34,7 @@ export function loadProject(pid) {
   try {
     const p = JSON.parse(fs.readFileSync(file, 'utf-8'));
     if (p.schema_version !== SCHEMA_VERSION || !Array.isArray(p.shots)) throw new Error('schema 不符');
+    p.cost = spent(projectDir(pid), p);
     return p;
   } catch {
     fs.renameSync(file, `${file}.corrupt-${Date.now()}`);

@@ -1,6 +1,7 @@
 // ffmpeg/ffprobe 封装：探测、剪切拼接、叠加字幕、调色
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { framesOf } from '../web/edl.js';
@@ -19,12 +20,13 @@ export function ffprobePath() {
 const FFMPEG = ffmpegPath;
 const FFPROBE = ffprobePath;
 
-/** 跑一条命令。属于某一轮活的，用户点「停止」时立刻结束它 */
-export function run(cmd, args, { onStderrLine } = {}) {
+/** 跑一条命令。属于某一轮活的，用户点「停止」时立刻结束它。nice：让出处理器的程度，越大越靠后 */
+export function run(cmd, args, { onStderrLine, nice } = {}) {
   const signal = taskSignal();
   throwIfStopped(signal);
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    if (nice && child.pid) try { os.setPriority(child.pid, nice); } catch { /* 已经跑完了 */ }
     const kill = () => child.kill('SIGKILL');
     signal?.addEventListener('abort', kill, { once: true });
     let stdout = '';
@@ -207,6 +209,16 @@ const EVEN = 'crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0';
 /** 要在画面上叠东西、调色之前先过一遍：宽高取偶，HDR 转成普通画面 */
 export async function plainPicture(file) {
   return (await probe(file)).hdr ? `${EVEN},${TO_SDR}` : EVEN;
+}
+
+/** 在线播放用的小画面版：短边最多 540，声音画面合计约 0.6 Mbps，慢线路也能边下边播。写到 maxBytes 就停；优先级低，不影响主人自己用 */
+export async function lightVideo(file, outPath, maxBytes) {
+  const { hdr } = await probe(file);
+  const { map } = await soundOf(file);
+  const small = "scale='if(gt(iw,ih),-2,trunc(min(540,iw)/2)*2)':'if(gt(iw,ih),trunc(min(540,ih)/2)*2,-2)'";
+  await run(FFMPEG(), ['-y', '-i', file, '-map', '0:V:0', ...(map ? ['-map', map] : []),
+    '-vf', `${small}${hdr ? `,${TO_SDR}` : ''}`, '-fpsmax', '30', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+    '-crf', '26', '-maxrate', '520k', '-bufsize', '1040k', '-g', '60', '-c:a', 'aac', '-b:a', '64k', '-ac', '2', '-fs', String(maxBytes), '-movflags', '+faststart', '-f', 'mp4', outPath], { nice: 15 });
 }
 
 /** 把 subs.js 生成的 ffconcat 字幕轨叠加到视频上 */

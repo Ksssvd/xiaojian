@@ -52,12 +52,25 @@ function handleEvent(ev) {
 
 function handleEventNow(ev) {
   switch (ev.type) {
+    case 'upload_progress':
+      if (!uploads.has(ev.id)) break; // 别人在传
+      Object.assign(uploads.get(ev.id), { got: ev.got, total: ev.total });
+      for (const el of document.querySelectorAll('[data-upload]')) el.textContent = uploadText(); // 只改文字，不重画素材列表
+      break;
     case 'snapshot':
       state.videos = new Map(ev.videos.map((v) => [v.id, v]));
       state.guest = ev.guest;
       state.canRender = ev.canRender;
       for (const el of document.querySelectorAll('[data-needs-app]')) el.hidden = !ev.canRender;
       $('#reset-btn').hidden = ev.guest;
+      if (ev.guest) {
+        $('#hello-sub').textContent = '拖入视频，用一句话说清楚想怎么剪。体验链接网速有限，视频最好在 30 MB 以内；内容是共用的，别传私密视频';
+        $('#drop-hint').textContent = '视频最好在 30 MB 以内；体验链接是共用的，别传私密视频';
+      } else if (ev.sharing) {
+        $('#drop-hint').textContent = '演示中：放进来的内容，拿到链接的人都能看到';
+      }
+      state.sharing = ev.sharing;
+      $('#share-note').hidden = !ev.sharing || ev.guest;
       setBusy(ev.busy, ev.busyBy);
       renderSources();
       showVersions(ev.versions);
@@ -394,12 +407,23 @@ function scrollBottom() {
 
 // ---------- 素材列表 ----------
 let uploading = 0; // 网页版正在上传的文件数
+const uploads = new Map(); // 每一批的进度：编号 -> { got, total, since }。小剪还没报进度时，total 先用文件大小
+/** 传了多少、还要多久。按小剪实际收到的算：中转线路会先把文件整个收下再慢慢送，浏览器自己看到的进度不准 */
+function uploadText() {
+  const list = [...uploads.values()];
+  if (!list.some((u) => u.got)) return '传完会自动转写';
+  const [got, total] = ['got', 'total'].map((k) => list.reduce((n, u) => n + u[k], 0));
+  if (got >= total) return '传完了，正在处理…';
+  const spent = (Date.now() - Math.min(...list.map((u) => u.since))) / 1000;
+  const left = spent > 4 && got ? (spent / got) * (total - got) : 0;
+  return `已传 ${Math.floor((got / total) * 100)}%${left ? `，约还要 ${left > 90 ? `${Math.round(left / 60)} 分钟` : `${Math.max(1, Math.round(left))} 秒`}` : ''}`;
+}
 function renderSources() {
   const sources = [...state.videos.values()].filter((v) => v.kind === 'source');
   $('#media-count').textContent = sources.length || '';
   $('#source-list').hidden = !sources.length && !uploading;
   // 放在最前面：素材多时列表要横着滑，放最后看不到
-  const card = (big) => (uploading ? `<div class="source-item${big ? ' big' : ''}"><div class="s-main"><div class="name">正在上传 ${uploading} 个文件…</div><div class="meta">传完会自动转写</div></div></div>` : '') + sources.map((v) => sourceCard(v, big)).join('');
+  const card = (big) => (uploading ? `<div class="source-item${big ? ' big' : ''}"><div class="s-main"><div class="name">正在上传 ${uploading} 个文件…</div><div class="meta" data-upload>${uploadText()}</div></div></div>` : '') + sources.map((v) => sourceCard(v, big)).join('');
   $('#source-list').innerHTML = card(false);
   $('#media-grid').innerHTML = card(true);
   showSource();
@@ -676,7 +700,7 @@ document.addEventListener('drop', (e) => {
 
 function addFiles(files) {
   if (!files?.length) return;
-  if (desktop) return importFiles(files);
+  if (desktop && !state.sharing) return importFiles(files); // 演示时主人也和访客一样上传
   return uploadFiles(files);
 }
 
@@ -703,16 +727,19 @@ async function uploadFiles(files) {
   const fd = new FormData();
   for (const f of files) fd.append('files', f);
   const n = files.length;
+  const id = Math.random().toString(36).slice(2);
+  uploads.set(id, { got: 0, total: [...files].reduce((sum, f) => sum + f.size, 0), since: Date.now() });
   uploading += n;
   renderSources();
   try {
-    const res = await request('/api/upload', { method: 'POST', body: fd });
+    const res = await request(`/api/upload?id=${id}`, { method: 'POST', body: fd });
     const data = await res.json();
     if (!res.ok) throw new Error(errMsg(data, '上传失败'));
     if (data.skipped?.length) toast(data.skipped.map((s) => `${s.name}：${s.reason}`).join('；'));
   } catch (err) {
     toast(err.message);
   } finally {
+    uploads.delete(id);
     uploading -= n;
     renderSources();
     fileInput.value = '';
@@ -1024,6 +1051,7 @@ document.addEventListener('click', (e) => {
   const s = await loadSettings();
   if (!s.configurable) return;
   $('#settings-btn').hidden = false;
+  $('#source-btn').hidden = true; // 有「设置」的地方，源代码链接放在设置里
   // 第一次打开、必填 Key 没填：直接弹设置
   if (s.requiredKeys.some((k) => !s.keys[k]?.set)) openSettings();
 })();

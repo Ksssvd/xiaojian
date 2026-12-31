@@ -7,7 +7,8 @@ import { run, ffmpegPath, probe } from '../media.js';
 import { throwIfStopped, withTaskSignal } from '../task.js';
 import { chat } from './llm.js';
 import { extractJson, cleanNarration } from './validate.js';
-import { synthesize, ttsCost, VOICES } from './tts.js';
+import { synthesize, voiceStamp, VOICES } from './tts.js';
+import { addCost, spent, syncCost } from './cost.js';
 import { addBgm, renderStandaloneBgm, BGM_OPTIONS } from './bgm.js';
 import { withProjectLock } from './pipeline.js';
 import { getFrameRenderer, hasFrameRenderer, NO_RENDERER, SIZES } from './render.js';
@@ -27,6 +28,7 @@ export function newCodeFilmId() {
 export function saveCodeFilm(p) {
   const dir = codeFilmDir(p.id);
   fs.mkdirSync(dir, { recursive: true });
+  syncCost(dir, p);
   const file = path.join(dir, 'project.json');
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(p, null, 2));
@@ -36,7 +38,9 @@ export function saveCodeFilm(p) {
 export function loadCodeFilm(id) {
   const file = path.join(codeFilmDir(id), 'project.json');
   if (!fs.existsSync(file)) throw new Error(`找不到代码成片项目：${id}`);
-  return JSON.parse(fs.readFileSync(file, 'utf-8'));
+  const p = JSON.parse(fs.readFileSync(file, 'utf-8'));
+  p.cost = spent(codeFilmDir(id), p);
+  return p;
 }
 
 // ---------- 静态 7 条确定性与安全守门（借鉴 OiiOii build.py 静态扫描） ----------
@@ -183,11 +187,12 @@ async function renderAndMux(project, dir, { onStatus, signal }) {
   if (project.narration) {
     onStatus('合成配音…');
     // 同一句、同一音色配过就直接用，不重复花钱
-    const ttsWav = path.join(dir, `voice_${crypto.createHash('sha1').update(`${project.voice}|${project.narration}`).digest('hex').slice(0, 16)}.wav`);
+    const wavOf = (voice) => path.join(dir, `voice_${crypto.createHash('sha1').update(`${voice}|${project.narration}`).digest('hex').slice(0, 16)}.wav`);
+    const oldWav = wavOf(project.voice); // 换配音模型以前配的，口播没变就照用
+    const ttsWav = fs.existsSync(oldWav) ? oldWav : wavOf(voiceStamp(project.voice));
     audioDur = fs.existsSync(ttsWav) ? (await probe(ttsWav).catch(() => null))?.duration || 0 : 0;
     if (!(audioDur > 0.2)) {
-      const res = await synthesize(project.narration, ttsWav, { voice: VOICES[project.voice] || VOICES.female, signal });
-      project.cost.tts = Math.round(((project.cost.tts || 0) + ttsCost(res.chars)) * 10000) / 10000;
+      const res = await synthesize(project.narration, ttsWav, { voice: VOICES[project.voice] || VOICES.female, signal, onCost: (yuan) => addCost(dir, project, 'tts', yuan) });
       audioDur = res.duration;
     }
     project.audioDur = audioDur; // 导出字幕文件时用
@@ -271,14 +276,14 @@ export async function createCodeFilm(args, { session, onStatus = () => {}, signa
   const pid = newCodeFilmId();
   const dir = codeFilmDir(pid);
   fs.mkdirSync(dir, { recursive: true });
-  const cost = { llm: 0, tts: 0 };
+  const bill = { cost: { llm: 0, tts: 0 } };
 
   let lastErr = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     throwIfStopped(signal);
     onStatus(attempt === 0 ? 'AI 编写动画代码…' : `第 ${attempt} 次自动修复动画代码…`);
     const r = await chat({ messages, json: true, temperature: attempt === 0 ? 0.55 : 0.35, timeoutMs: 120_000, signal });
-    cost.llm = Math.round((cost.llm + (r.cost || 0)) * 10000) / 10000;
+    addCost(dir, bill, 'llm', r.cost);
     const raw = extractJson(r.text);
     if (!raw || typeof raw.code !== 'string') {
       lastErr = '回复不是合法 JSON 或缺少 code 字段';
@@ -296,7 +301,6 @@ export async function createCodeFilm(args, { session, onStatus = () => {}, signa
     const bgm = requestedBgm !== 'auto' ? requestedBgm : (Object.hasOwn(BGM_OPTIONS, raw.bgm) ? raw.bgm : 'tech');
     const project = {
       id: pid,
-      guest: !!session?.guest,
       brief,
       title: String(raw.title || '代码成片').slice(0, 40),
       aspect,
@@ -306,7 +310,7 @@ export async function createCodeFilm(args, { session, onStatus = () => {}, signa
       narration: args.with_narration === false ? '' : cleanNarration(raw.narration || '').slice(0, 140),
       css: String(raw.css || ''),
       code: raw.code,
-      cost,
+      cost: bill.cost,
       retries: attempt,
       createdAt: new Date().toISOString(),
     };
@@ -342,7 +346,6 @@ async function editCodeFilmNow(args, { session, onStatus = () => {}, signal: giv
   const signal = withTaskSignal(given);
   if (!hasFrameRenderer()) throw new Error(NO_RENDERER);
   const project = loadCodeFilm(args.project_id);
-  if (session?.guest && !project.guest) throw new Error(`找不到代码成片项目 ${args.project_id}`);
   const dir = codeFilmDir(project.id);
   if (Object.hasOwn(BGM_OPTIONS, args.bgm)) project.bgm = args.bgm;
   if (Object.hasOwn(VOICES, args.voice)) project.voice = args.voice;
@@ -365,8 +368,7 @@ async function editCodeFilmNow(args, { session, onStatus = () => {}, signal: giv
     throwIfStopped(signal);
     onStatus(attempt === 0 ? 'AI 修改动画代码…' : `第 ${attempt} 次修复修改后的代码…`);
     const r = await chat({ messages, json: true, temperature: 0.4, timeoutMs: 120_000, signal });
-    project.cost = project.cost || { llm: 0, tts: 0 };
-    project.cost.llm = Math.round((project.cost.llm + (r.cost || 0)) * 10000) / 10000;
+    addCost(dir, project, 'llm', r.cost);
     const raw = extractJson(r.text);
     const check = raw && typeof raw.code === 'string' ? validateCodeFilmCode(raw.code, raw.css) : { ok: false, errors: ['缺少 code 字段'] };
     if (!check.ok) {

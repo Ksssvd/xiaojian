@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { backupFiles, flushLibrary, libraryFile, saveLibrary } from './library.js';
-import { session, broadcast, broadcastVideo, draftOf, setDraft, ownerOnly, nextOutputId, publicVersions, sessionChanged, WORKSPACE } from './state.js';
+import { finalUrl, session, broadcast, broadcastVideo, draftOf, setDraft, nextOutputId, outside, publicVersions, sessionChanged, WORKSPACE } from './state.js';
 import { outsideTask, untilStopped } from './task.js';
 import { probe, cutAndConcat, overlaySubtitles, colorGrade, COLOR_PRESETS, validateCustomFilter } from './media.js';
 import { snapSegments, removedWords } from './cutGuard.js';
 import { renderSubs, remapWords, buildCaptions, toSrt, joinTokens, switchStyle } from './subs.js';
-import { editDoc, cutSides } from './cleanup.js';
+import { editDoc, cutSides, withFixes } from './cleanup.js';
 import { loudnessEnvelope, findLoudGaps } from './audioLevel.js';
-import { covers, loadDraft, saveDraft, applyFixes, wordsHash, draftFile, putBackDraft, trackDrafts } from './edits.js';
+import { covers, loadDraft, noteKept, saveDraft, applyFixes, wordsHash, draftFile, putBackDraft, trackDrafts } from './edits.js';
 import { loadProject, projectDir, restoreSnapshot } from './explainer/project.js';
 import { codeFilmDir, loadCodeFilm, saveCodeFilm } from './explainer/codefilm.js';
 import { placeInserts, renderInserts } from './inserts.js';
@@ -21,13 +21,11 @@ import { clearGaps, compileEdl, docFromSegments, edlDuration, emptyDoc, gapRange
 export const EDIT_DIR = path.join(WORKSPACE, 'edit');
 const round3 = (x) => Math.round(x * 1000) / 1000;
 
-/** 主人从本机导入的素材，以及用它剪出来的成片，访客对话时都不给 AI 看 */
-export const hiddenFromGuest = (v) => session.guest && ownerOnly(v);
-export { ownerOnly };
+/** 来源在演示数据目录以外的（见 outside），访客对话时不给 AI 看 */
+export const hiddenFromGuest = (v) => session.guest && outside(v);
 
 export function getVideo(id) {
   const v = session.videos.get(id);
-  // 演示链接的访客在对话时，主人从本机导入的素材对 AI 也不可见
   if (!v || hiddenFromGuest(v)) throw new Error(`找不到视频 ${id}，可用的有: ${[...session.videos.values()].filter((x) => !hiddenFromGuest(x)).map((x) => x.id).join(', ') || '（无）'}`);
   return v;
 }
@@ -95,15 +93,15 @@ export function undoTurn(before) {
     broadcast({ type: 'video_removed', id });
     undone = true;
   }
+  const plain = ({ updatedAt, cost, ...p }) => JSON.stringify(p); // 花掉的钱退不回来，不算没撤掉的改动
   // 动画项目也回到这一轮开始前的内容。按内容比，不看有没有新成片：可能刚渲染完、还没登记就停了
   for (const [id, old] of before.projects) {
-    const plain = ({ updatedAt, ...p }) => JSON.stringify(p);
     try { if (plain(loadProject(id)) === plain(old)) continue; } catch { /* 读不出来也还原 */ }
     restoreSnapshot(old);
     undone = true;
   }
   for (const [id, old] of before.films) {
-    try { if (JSON.stringify(loadCodeFilm(id)) === JSON.stringify(old)) continue; } catch { /* 读不出来也还原 */ }
+    try { if (plain(loadCodeFilm(id)) === plain(old)) continue; } catch { /* 读不出来也还原 */ }
     saveCodeFilm(old);
     undone = true;
   }
@@ -231,7 +229,7 @@ async function renderCut(inputs, extra, recipe) {
 
 /**
  * 按剪辑稿剪一条（不含字幕和调色）。mark 跟着成片走，加字幕、调色后的版本也带着：
- * by 谁剪的；user_cut 用户亲手删的词；auto_gaps 按秒数自动压掉的停顿
+ * by 谁剪的；user_cut 用户亲手删的词；auto_gaps 按秒数自动压掉的停顿；kept_pauses 用户在对话里说要留的停顿
  */
 export async function cutByDoc(src, doc, mark = {}) {
   const segs = compileEdl(src.words, doc, src.duration);
@@ -528,7 +526,7 @@ function publishFinal(v, change = () => {}) {
     fs.copyFileSync(v.path, tmp, fs.constants.COPYFILE_FICLONE); // Mac 上不占额外空间
     backup = backupFiles([libraryFile(), ...(srcId ? [draftFile(srcId)] : []), ...(v.explainer ? [path.join(projectDir(v.explainer), 'project.json')] : []), ...(v.codefilm ? ['project.json', 'index.html'].map((f) => path.join(codeFilmDir(v.codefilm), f)).filter((f) => fs.existsSync(path.dirname(f))) : [])]);
     change();
-    session.final = { videoId: v.id, url: `/files/edit/final.mp4?t=${Date.now()}`, duration: v.duration };
+    session.final = { videoId: v.id, url: finalUrl(v.id), duration: v.duration };
     syncDraft(v, (e) => events.push(e)); // 文字稿页跟着切到这一版对应的剪辑稿
     // 先记下是哪一版再换文件：这时强退，重新打开会按记下的那一版补上文件，不会显示一版、导出另一版
     saveLibrary();
@@ -564,11 +562,18 @@ export function moveVersion(step, { guest = false } = {}) {
   if (!target) throw Object.assign(new Error(step < 0 ? '已经是最早的一版了' : '已经是最新的一版了'), { status: 400, code: 'no_version' });
   const v = session.videos.get(target.videoId);
   if (!v || !fs.existsSync(v.path)) throw Object.assign(new Error('这一版的文件已经不在了'), { status: 410, code: 'version_missing' });
+  const src = v.kind === 'source' ? v : session.videos.get(v.edit?.source_id);
+  const was = src?.words ? loadDraft(src).doc.cutWords : [];
   publishFinal(v, () => {
     if (v.explainer && v.snapshot) restoreSnapshot(v.snapshot);
     if (v.codefilm && v.codefilmSnapshot) saveCodeFilm(v.codefilmSnapshot);
     session.versionIndex += step;
   });
+  if (was.length) { // 退回自己删之前的那一版，也是撤回删除
+    const now = new Set(loadDraft(src).doc.cutWords);
+    const undo = was.filter((i) => !now.has(i));
+    if (undo.length) noteKept(src, { undo }, guest);
+  }
   noteForAgent(`用户点了${step < 0 ? '「上一版」' : '「下一版」'}，当前成品是 ${v.id}（${target.label}，${v.duration.toFixed(1)} 秒）。之后的修改以 ${v.id} 为准${v.explainer ? `，动画项目 ${v.explainer} 也已回到这一版` : ''}。${v.edit ? `这一版剪掉的是：${describeCuts(session.videos.get(v.edit.source_id), v.edit.doc) || '什么都没剪'}。再调剪辑用 trim_speech(source_id=${v.edit.source_id})，就是在 ${v.id} 上改。` : ''}`, guest);
   return session.final;
 }
@@ -577,6 +582,7 @@ export function moveVersion(step, { guest = false } = {}) {
 export function describeCuts(src, doc) {
   if (!src?.words?.length) return '';
   const cut = new Set(doc.cutWords);
+  const words = withFixes(src.words, doc.fixes);
   const runs = [];
   src.words.forEach((w, i) => {
     if (!cut.has(i)) return;
@@ -585,7 +591,7 @@ export function describeCuts(src, doc) {
     else runs.push({ a: i, b: i });
   });
   const text = ({ a, b }) => {
-    const t = [...joinTokens(src.words.slice(a, b + 1).map((w) => w.w))];
+    const t = [...joinTokens(words.slice(a, b + 1).map((w) => w.w))];
     return t.length > 30 ? `${t.slice(0, 14).join('')}…${t.slice(-12).join('')}` : t.join('');
   };
   const lines = runs.slice(0, 60).map((r) => `${src.words[r.a].s.toFixed(2)}–${src.words[r.b].e.toFixed(2)}「${text(r)}」`);
@@ -625,16 +631,17 @@ export async function trimSource(src, opts = {}, { onStatus = () => {} } = {}) {
   if (src.kind !== 'source' || !src.words?.length) throw new Error(`${src.id} 没有文字稿，不能按文字剪`);
   const { doc, baseId } = loadDraft(src);
   const base = session.videos.get(baseId);
-  const { doc: next, warnings, autoGaps } = editDoc(doc, src.words, src.duration, await loudGapsOf(src), { ...opts, autoGaps: base?.edit?.auto_gaps || [] });
+  const { doc: edited, warnings, held, autoGaps, keptPauses } = editDoc(doc, src.words, src.duration, await loudGapsOf(src), { ...opts, autoGaps: base?.edit?.auto_gaps || [], keptPauses: base?.edit?.kept_pauses || [] });
+  const next = opts.review ? await opts.review(edited, doc) : edited; // 出片前通读一遍，改完再剪，只渲染一次
   const had = new Set(doc.cutWords);
   // added：这一次新删掉的词，供核对有没有误删
-  const result = { removed: describeCuts(src, next), warnings, before: base?.duration ?? src.duration, added: next.cutWords.filter((i) => !had.has(i)) };
+  const result = { removed: describeCuts(src, next), warnings, held, autoGaps, first: !baseId, before: base?.duration ?? src.duration, added: next.cutWords.filter((i) => !had.has(i)) };
   if (base?.edit && JSON.stringify(next) === JSON.stringify(normalizeDoc(base.edit.doc, src.words.length))) return { ...result, video: base, unchanged: true };
   // 用户自己删过、现在仍删着的词不用再请用户核对；加回来的就不再算，以后 AI 再删要重新问
   const was = new Set(base?.edit?.doc.cutWords || []);
   const now = new Set(next.cutWords);
   const userCut = [...new Set([...(base?.edit?.user_cut || []), ...doc.cutWords.filter((i) => !was.has(i))])].filter((i) => now.has(i));
-  const video = await renderWithRecipe(src, next, recipeOf(base), onStatus, { user_cut: userCut, auto_gaps: autoGaps });
+  const video = await renderWithRecipe(src, next, recipeOf(base), onStatus, { user_cut: userCut, auto_gaps: autoGaps, kept_pauses: keptPauses });
   // 马上写回草稿：AI 接着再剪一次时，是在这次的结果上继续，而不是从头来
   saveDraft(src, next, { baseId: video.id });
   broadcast({ type: 'edit_updated', source_id: src.id, rev: loadDraft(src).rev });
@@ -654,7 +661,7 @@ export async function renderDraft(src, { onStatus = () => {}, subtitle, subtitle
     if (items.length) recipe.inserts = { ...recipe.inserts, items };
     else delete recipe.inserts;
   }
-  const v = await renderWithRecipe(src, doc, recipe, onStatus, { by: 'user', user_cut: doc.cutWords, auto_gaps: (base?.edit?.auto_gaps || []).filter((i) => doc.cutGaps.includes(i)) });
+  const v = await renderWithRecipe(src, doc, recipe, onStatus, { by: 'user', user_cut: doc.cutWords, auto_gaps: (base?.edit?.auto_gaps || []).filter((i) => doc.cutGaps.includes(i)), kept_pauses: (base?.edit?.kept_pauses || []).filter((i) => doc.keepGaps.includes(i)) });
   commitVersion(v); // 稿子在这里面跟着换到新成片；定稿没成就什么都不动，重试时调色、卡片、字幕都还在
   try { // 已经出片的那份不用再留在"可找回"里。这一步没存上不影响成品
     const cur = loadDraft(src);
@@ -669,6 +676,7 @@ export async function renderDraft(src, { onStatus = () => {}, subtitle, subtitle
 export function finalSrt({ published = false } = {}) {
   const v = session.final && session.videos.get(session.final.videoId);
   if (!v) throw Object.assign(new Error('还没有成品，先让小剪剪一条'), { status: 400, code: 'no_final' });
+  if (published && outside(v)) throw Object.assign(new Error('演示链接里不能下载这条成品的字幕'), { status: 403, code: 'forbidden' });
   let captions = [];
   if (v.codefilm && v.codefilmSnapshot?.narration) {
     const p = v.codefilmSnapshot;

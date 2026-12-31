@@ -4,7 +4,7 @@ import { chat } from './llm.js';
 import { LEAD_IN, TAIL, END_HOLD } from './timeline.js';
 import { normalizeStoryboard, extractJson, checkParams, guardFacts, cleanNarration, MIN_SHOTS, MAX_SHOTS, NARRATION_MAX } from './validate.js';
 
-// 中文配音实测约每秒 5 个字（qwen3-tts-flash 预设音色）
+// 中文配音实测约每秒 5 个字（qwen-audio-3.1-tts-flash 女声、男声）
 export const CHARS_PER_SEC = 5;
 
 function describeParams(params) {
@@ -112,6 +112,7 @@ export async function fillShotParams({ narration, template, images = [], sourceT
   const fixes = [];
   let params = checkParams(template, extractJson(r.text), '参数', fixes, { images: images.map((i) => i.id) });
   if (params) params = guardFacts(template, params, `${sourceText}\n${narration}`, '参数', fixes);
-  if (!params) throw Object.assign(new Error(`没能为「${tpl.name}」生成合格的参数，换个模板试试`), { badParams: true });
-  return { params, fixes, call: { model: r.model, usage: r.usage, cost: r.cost, ms: r.ms } };
+  const call = { model: r.model, usage: r.usage, cost: r.cost, ms: r.ms };
+  if (!params) throw Object.assign(new Error(`没能为「${tpl.name}」生成合格的参数，换个模板试试`), { badParams: true, call });
+  return { params, fixes, call };
 }

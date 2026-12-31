@@ -1,5 +1,5 @@
 // 第二轮审查（Codex）查出的问题：存盘和定稿、停止撤回、音轨、卡片数字、和模型对话。每条都按审查里的触发步骤来
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -231,8 +231,9 @@ const server = http.createServer((req, res) => {
   });
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
+after(() => { server.close(); server.closeAllConnections(); }); // 中途失败也要关，不然整套测试一直不结束
 const ask = async () => {
-  const p = new XiaojianProvider({ apiKey: 'k', model: 'm', baseUrl: `http://127.0.0.1:${server.address().port}` }, { spec: 'bailian:m', retryWait: [5, 5], idleMs: 200 });
+  const p = new XiaojianProvider({ apiKey: 'k', model: 'm', baseUrl: `http://127.0.0.1:${server.address().port}` }, { spec: 'bailian:m', retryWait: [5, 5], idleMs: 1000 });
   const out = [];
   for await (const c of p.stream([{ role: 'user', content: [{ type: 'text', text: 'hi' }] }], {})) out.push(c);
   return { text: out.map((c) => c.delta?.text || '').join(''), calls: out.filter((c) => c.content_block?.type === 'tool_use').map((c) => c.content_block.id), json: out.map((c) => c.delta?.partial_json || '').join('') };
@@ -256,7 +257,6 @@ test('断线重试后不重复说同一句；没有重复时另起一段，一�
   assert.equal(await run(['先看文字稿。'], ['已经', '剪好了']), '先看文字稿。…\n\n已经剪好了');
   assert.equal(await run(['先看文字稿。'], ['先看文字稿。']), '先看文字稿。');
   assert.equal(await run(['先删口头禅'], ['先删口'], ['先删口头禅，完成']), '先删口头禅，完成');
-  server.close(); server.closeAllConnections();
 });
 
 test('长对话收紧到最后一档：用户的话都在，总长不超；一轮做很多步也压得下来', () => {

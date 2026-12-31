@@ -13,7 +13,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaojian-r6-test-'));
 Object.assign(process.env, {
   CLIP_WORKSPACE: path.join(TMP, 'workspace'), CLIP_CONFIG: path.join(TMP, 'config.json'), EXPORT_DIR: path.join(TMP, 'out'),
-  XIAOJIAN_LOCAL_TOKEN: 'r6-tok', DASHSCOPE_API_KEY: 'sk-r6-dummy', MODEL_ID: 'bailian:m',
+  XIAOJIAN_LOCAL_TOKEN: 'r6-tok', XIAOJIAN_SHARE_PORT: '3999', DASHSCOPE_API_KEY: 'sk-r6-dummy', MODEL_ID: 'bailian:m',
 });
 const { session } = await import('../server/state.js');
 const editor = await import('../server/editor.js');
@@ -27,7 +27,7 @@ const index = await import('../server/index.js');
 const exec = promisify(execFile);
 const ff = (...a) => exec(ffmpegPath(), ['-y', '-v', 'error', ...a], { maxBuffer: 1 << 28 });
 fs.mkdirSync(path.join(process.env.CLIP_WORKSPACE, 'edit'), { recursive: true });
-const SRC = path.join(TMP, 'talk.mp4');
+const SRC = path.join(process.env.CLIP_WORKSPACE, 'edit', 'talk.mp4');
 await ff('-f', 'lavfi', '-i', 'testsrc2=s=90x160:r=30:d=16', '-f', 'lavfi', '-i', 'sine=f=300:d=16', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', SRC);
 const info = await probe(SRC);
 const TWO = [{ w: '甲', s: 0, e: 1 }, { w: '乙', s: 8, e: 9 }];
@@ -353,7 +353,9 @@ test('伪装成视频的播放清单、拼接列表：上传和导入都拒绝�
     const r = await upload([[name, text]]);
     assert.equal(r.status, 400, name);
     const f = path.join(TMP, name); fs.writeFileSync(f, text);
+    delete process.env.XIAOJIAN_SHARE_PORT; // 日常才能从本机导入
     assert.equal((await index.importPaths([f])).videos.length, 0, name);
+    process.env.XIAOJIAN_SHARE_PORT = '3999';
     await assert.rejects(probe(f), undefined, name);
   }
   // 能跟着清单读到文件的那几种写法，换成不设名单的 ffprobe 确实读得出来（说明测试真的在测这件事）
@@ -367,8 +369,10 @@ test('伪装成视频的播放清单、拼接列表：上传和导入都拒绝�
 
 /** 自己指定 Host 头 */
 const raw = (u, headers) => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port: PORT, path: u, headers }, (r) => { r.resume(); resolve(r.statusCode); }).on('error', reject));
-test('外来域名打不开成片和素材文件，本机地址照常', async () => {
+test('外来域名打不开成片和素材文件，本机地址照常', async (t) => {
   fresh();
+  delete process.env.XIAOJIAN_SHARE_PORT;
+  t.after(() => { process.env.XIAOJIAN_SHARE_PORT = '3999'; });
   editor.commitVersion((await cut([0, 2])).video);
   for (const u of ['/files/edit/final.mp4', session.videos.get(session.final.videoId).url, '/api/state']) {
     assert.equal(await raw(u, { host: 'evil.example', ...own }), 403, u);
@@ -413,7 +417,7 @@ test('访客上传有单个大小、总量、剩余空间三道限制；主人�
 test('Mac 应用不读当前文件夹的 .env；直接运行网页版照常读', async () => {
   const dir = path.join(TMP, 'cwd'); fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, '.env'), `ARK_API_KEY=from-dotenv\nPORT=0\nCLIP_WORKSPACE=${path.join(TMP, 'ws-env')}\n`);
-  const env = { ...process.env }; for (const k of ['ARK_API_KEY', 'PORT', 'CLIP_WORKSPACE', 'XIAOJIAN_LOCAL_TOKEN']) delete env[k];
+  const env = { ...process.env }; for (const k of ['ARK_API_KEY', 'PORT', 'CLIP_WORKSPACE', 'XIAOJIAN_LOCAL_TOKEN', 'XIAOJIAN_SHARE_PORT']) delete env[k];
   const code = `process.env.CLIP_WORKSPACE = ${JSON.stringify(path.join(TMP, 'ws-app'))}; await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'server/index.js')).href)}); console.log('KEY=' + process.env.ARK_API_KEY); process.exit()`;
   assert.match((await exec(process.execPath, ['--input-type=module', '-e', code], { cwd: dir, env })).stdout, /KEY=undefined/);
   const web = execFile(process.execPath, [path.join(ROOT, 'server/index.js')], { cwd: dir, env });

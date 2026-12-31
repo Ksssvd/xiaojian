@@ -109,7 +109,7 @@ test('口播清洗与 JSON 提取', () => {
   assert.deepEqual(extractJson('前言 {"b":2} 后记'), { b: 2 });
   assert.equal(extractJson('没有 JSON'), null);
   assert.equal(ttsText('你好✨**世界**'), '你好世界');
-  assert.ok(Math.abs(ttsCost(10000) - 0.8) < 1e-9);
+  assert.ok(Math.abs(ttsCost({ input_tokens: 67, output_tokens: 171 }) - 0.0021525) < 1e-9);
 });
 
 // ---------- 时间轴 ----------

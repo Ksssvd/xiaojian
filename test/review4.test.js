@@ -30,7 +30,7 @@ const { ffmpegPath, probe, cutAndConcat } = await import('../server/media.js');
 const { buildCaptions, renderSubs } = await import('../server/subs.js');
 const { XiaojianProvider } = await import('../server/providerOptions.js');
 const { prepareMessages } = await import('../server/conversation.js');
-const { explainApiError, plainError, QUOTA_MSG } = await import('../server/apiErrors.js');
+const { explainApiError, plainError, QUOTA_MSG, ARREARS_MSG } = await import('../server/apiErrors.js');
 const { captionChunks, countUp } = await import('../web/explainer/kit.js');
 const { emptyDoc } = await import('../web/edl.js');
 const index = await import('../server/index.js');
@@ -80,7 +80,7 @@ function fakeServices(replies, { sec = () => 2 } = {}) {
       const r = replies.shift();
       return new Response(JSON.stringify({ choices: [{ message: { content: typeof r === 'string' ? r : JSON.stringify(r) } }], usage: {} }));
     }
-    if (String(url).includes('/multimodal-generation/')) { log.tts++; return new Response(JSON.stringify({ output: { audio: { url: `http://wav/${sec(JSON.parse(opt.body).input.text)}` } } })); }
+    if (String(url).includes('/SpeechSynthesizer')) { log.tts++; return new Response(JSON.stringify({ output: { audio: { url: `http://wav/${sec(JSON.parse(opt.body).input.text)}` } } })); }
     return new Response(await ff('-f', 'lavfi', '-i', 'sine=f=300', '-t', String(url).split('/').pop(), '-f', 'wav', '-'));
   };
   return log;
@@ -228,7 +228,8 @@ test('报错翻译：每分钟用量限流不当成欠费，会自动重试；�
   for (const [code, msg] of [['Throttling.AllocationQuota', 'Allocated quota exceeded, please increase your quota limit.'], ['insufficient_quota', 'You exceeded your current quota'], ['Throttling.RateQuota', 'Requests rate limit exceeded']]) {
     assert.equal(explainApiError(429, code, msg).fatal, false, code);
   }
-  for (const [st, code, msg] of [[403, 'AllocationQuota.FreeTierOnly', ''], [429, 'Throttling.AllocationQuota', 'Free allocated quota exceeded.'], [400, 'Arrearage', 'Access denied']]) assert.equal(explainApiError(st, code, msg).message, QUOTA_MSG, code);
+  for (const [st, code, msg] of [[403, 'AllocationQuota.FreeTierOnly', ''], [429, 'Throttling.AllocationQuota', 'Free allocated quota exceeded.']]) assert.equal(explainApiError(st, code, msg).message, QUOTA_MSG, code);
+  assert.equal(explainApiError(400, 'Arrearage', 'Access denied').message, ARREARS_MSG);
   assert.match(explainApiError(429, 'QuotaExceeded', 'Your account has exhausted its free trial quota', '火山方舟').message, /额度不足/);
   assert.match(explainApiError(403, 'AccountOverdueError', 'overdue', '火山方舟').message, /欠费/);
   assert.doesNotMatch(plainError("EACCES: permission denied, open '/Users/x/视频/口播.mp4'"), /EACCES|Users/);
@@ -241,7 +242,7 @@ test('聊天里改的口播：预览卡片已经换成别的动画，也要用�
   session.explainerDraft = { id: 'enew1', shots: [{ narration: 'x' }] };
   fakeServices([{ params: { quote: '新的' } }]);
   const real = globalThis.fetch;
-  globalThis.fetch = (u, o) => (String(u).includes('multimodal') ? Promise.resolve(new Response('{"code":"InvalidApiKey"}', { status: 401 })) : real(u, o));
+  globalThis.fetch = (u, o) => (String(u).includes('SpeechSynthesizer') ? Promise.resolve(new Response('{"code":"InvalidApiKey"}', { status: 401 })) : real(u, o));
   await assert.rejects(confirmAndRegister({ project_id: p.id, changes: [{ index: 2, narration: '改过的第二句' }] }, {}), /配音/);
   assert.deepEqual(loadProject(p.id).shots.map((s) => s.narration), ['第一句', '改过的第二句']);
   await assert.rejects(confirmAndRegister({ project_id: p.id, changes: [{ index: 9, narration: '没有' }] }, {}), /没有第 9 个镜头/);

@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { session, WORKSPACE } from './state.js';
+import { session, sessionChanged, WORKSPACE } from './state.js';
 import { backupFiles } from './library.js';
 import { emptyDoc, normalizeDoc, sameCut } from '../web/edl.js';
 
@@ -69,8 +69,26 @@ export function lastBaseNumber() {
 }
 export const draftFile = fileOf;
 
-/** 写草稿，版本号 +1。byUser：用户自己在文字稿页改的，停止这一轮活时不撤。expectRev 传了就校验：别处先改过则抛 409 */
-export function saveDraft(src, doc, { baseId, expectRev, stash, byUser = false, hash } = {}) {
+/**
+ * 记下用户把哪些剪掉的词加回来了（back）、自己删了哪些（free）、又撤回了哪些删除（undo），以后剪这条素材时照着办。
+ * 谁改的记在谁那边：访客删了又恢复，动不了主人要留的。
+ * 跟聊天记录放在一起，先后顺序才对得上；界面上不显示
+ */
+export function noteKept(src, { back = [], free = [], undo = [] }, guest = session.guest) {
+  const chat = guest ? session.guestChat : session.chat;
+  const hash = wordsHash(src.words);
+  const last = chat.at(-1);
+  if (last?.role === 'note' && last.source === src.id && last.hash === hash) { // 连着改的合成一条
+    const undone = [...undo, ...back];
+    last.back = [...new Set([...last.back.filter((i) => !free.includes(i)), ...back])];
+    last.free = [...new Set([...last.free.filter((i) => !undone.includes(i)), ...free])];
+    last.undo = [...new Set([...(last.undo || []).filter((i) => !free.includes(i)), ...undo])];
+  } else chat.push({ role: 'note', text: 'kept', source: src.id, hash, back, free, undo });
+  sessionChanged();
+}
+
+/** 写草稿，版本号 +1。byUser：用户自己在文字稿页改的，停止这一轮活时不撤；guest：改的人是演示链接的访客。expectRev 传了就校验：别处先改过则抛 409 */
+export function saveDraft(src, doc, { baseId, expectRev, stash, byUser = false, guest = false, hash } = {}) {
   const cur = loadDraft(src);
   if (expectRev !== undefined && expectRev !== cur.rev) {
     throw Object.assign(new Error('文字稿已经在别处更新过，已为你刷新到最新'), { status: 409, code: 'stale_edit' });
@@ -84,6 +102,13 @@ export function saveDraft(src, doc, { baseId, expectRev, stash, byUser = false, 
     schema_version: SCHEMA_VERSION, source_id: src.id, words_hash: src.words ? wordsHash(src.words) : hash || readRaw(file)?.words_hash, rev: next.rev, base_id: next.baseId, doc: next.doc, stash: next.stash,
   }));
   fs.renameSync(tmp, file);
+  if (byUser && src.words) {
+    const [was, now] = [new Set(cur.doc.cutWords), new Set(next.doc.cutWords)];
+    const base = new Set(session.videos.get(cur.baseId)?.edit?.doc.cutWords || []); // 成片里确实剪掉过的才算加回来，刚点删又点回来的不算
+    const undo = cur.doc.cutWords.filter((i) => !now.has(i));
+    const free = next.doc.cutWords.filter((i) => !was.has(i));
+    if (undo.length || free.length) noteKept(src, { back: undo.filter((i) => base.has(i)), free, undo }, guest);
+  }
   return next;
 }
 
@@ -91,13 +116,13 @@ export function saveDraft(src, doc, { baseId, expectRev, stash, byUser = false, 
  * 收下页面上没确认存好的修改（关页面、断网、和别处撞上了）。只要它是接着现在这份改的就直接存；
  * 别处已经改过、或正在干活，就放进"可找回"，绝不丢。prev：页面在它之前发出、还没等到回音的那一份
  */
-export function keepUnsaved(src, doc, { rev, prev, busy = false } = {}) {
+export function keepUnsaved(src, doc, { rev, prev, busy = false, guest = false } = {}) {
   const cur = loadDraft(src);
   const clean = (d) => normalizeDoc(d, src.words.length);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const mine = clean(doc);
   if (same(mine, cur.doc)) return cur;
-  if (!busy && (rev === cur.rev || (prev && same(clean(prev), cur.doc)))) return saveDraft(src, mine, { byUser: true });
+  if (!busy && (rev === cur.rev || (prev && same(clean(prev), cur.doc)))) return saveDraft(src, mine, { byUser: true, guest });
   const item = { ...mine, unsaved: true };
   if (cur.stash.some((d) => same(d, item))) return cur;
   return saveDraft(src, cur.doc, { stash: [...cur.stash, item].slice(-10), byUser: true });

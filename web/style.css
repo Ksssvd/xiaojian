@@ -24,11 +24,15 @@ button { background: none; border: none; cursor: pointer; }
 button:disabled { opacity: .4; cursor: not-allowed; }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 
+/* 演示中主人窗口顶上常驻的提醒 */
+.share-note { position: fixed; inset: 0 0 auto; z-index: 5; height: 32px; line-height: 32px; text-align: center; font-size: 13px; font-weight: 500; background: var(--amber); -webkit-app-region: drag; }
+body:has(.share-note:not([hidden])) { padding-top: 32px; }
+
 /* 左侧导航 */
 .rail { width: 76px; flex-shrink: 0; background: var(--rail); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0 14px; }
 body.is-app .rail { padding-top: 48px; -webkit-app-region: drag; }
 .rail-logo { width: 44px; height: 44px; margin-bottom: 14px; }
-.rail-btn { width: 58px; padding: 9px 0 7px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: #6a6a70; -webkit-app-region: no-drag; }
+.rail-btn { text-decoration: none; width: 58px; padding: 9px 0 7px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: #6a6a70; -webkit-app-region: no-drag; }
 .rail-btn svg { width: 23px; height: 23px; }
 .rail-btn:hover { background: #e8e8ea; }
 .rail-btn.on { background: #e2e2e4; color: var(--ink); font-weight: 600; }
@@ -202,7 +206,7 @@ body.is-app :is(.chat-head, .stage-head) button { -webkit-app-region: no-drag; }
 .strip canvas { display: block; height: 48px; }
 .strip-label { position: absolute; left: 6px; bottom: 5px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 11.5px; padding: 1px 7px; border-radius: 5px; }
 .head { position: absolute; top: 4px; bottom: 0; width: 2px; background: #000; transform: translateX(-1px); pointer-events: none; }
-.head::before { content: ""; position: absolute; top: 0; left: -5px; width: 12px; height: 15px; background: #fff; border: 2px solid #000; border-radius: 4px 4px 6px 6px; }
+.head::before { content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 12px; height: 15px; background: #fff; border: 2px solid #000; border-radius: 4px 4px 6px 6px; }
 
 /* 素材 */
 .media { padding: 20px; overflow-y: auto; gap: 18px; }
@@ -347,7 +351,7 @@ select { background: #fff; border: 1px solid var(--line); border-radius: 10px; p
 .field input { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 13px; outline: none; }
 .field input:focus { border-color: var(--ink); }
 .field .help { font-size: 12px; color: var(--dim); margin-top: 5px; }
-.field .help a { color: var(--blue); }
+.field .help a, .modal .hint a { color: var(--blue); }
 .settings-status { min-height: 20px; margin-top: 12px; font-size: 13px; color: var(--dim); }
 .settings-status .ok { color: var(--green); }
 .settings-status .bad { color: var(--danger); }
@@ -381,7 +385,7 @@ select { background: #fff; border: 1px solid var(--line); border-radius: 10px; p
   [data-view="work"]:not(.folded) .stage { display: none; }
   .to-stage { display: flex; align-items: center; gap: 2px; margin-left: auto; }
   [data-view="home"] .hello { margin-top: 9vh; font-size: 27px; text-align: center; padding: 0 20px; }
-  [data-view="home"] .hello-sub { margin-bottom: 26px; }
+  [data-view="home"] .hello-sub { margin-bottom: 26px; padding: 0 20px; text-align: center; }
   [data-view="home"] .composer { padding: 0 16px 20px; }
   .exp-bar { flex-wrap: wrap; font-size: 12px; }
   .exp-toggle { padding: 5px 10px; font-size: 12px; }

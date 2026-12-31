@@ -12,6 +12,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaojian-rel-test-'));
 process.env.CLIP_WORKSPACE = path.join(TMP, 'workspace');
 process.env.CLIP_CONFIG = path.join(TMP, 'config.json');
 process.env.XIAOJIAN_LOCAL_TOKEN = 'rel-tok';
+process.env.XIAOJIAN_SHARE_PORT = '3999'; // 正在演示，才有访客
 process.env.DASHSCOPE_API_KEY = 'sk-old-key-11111111';
 process.env.MODEL_ID = 'bailian:model-a';
 
@@ -201,7 +202,7 @@ test('很长的文字稿分页给，接起来一个词不少', () => {
   assert.deepEqual(got, words.map((w) => w.w));
 });
 
-test('访客：看不到主人的聊天、进度和本机素材，不能重置；和主人各聊各的，不串话', async () => {
+test('访客：看不到主人的聊天、进度和数据目录以外的素材，不能重置；和主人各聊各的，不串话', async () => {
   session.videos.set('s8', { id: 's8', kind: 'source', origin: 'import', name: '主人私密.mp4', path: '/x', url: '/api/media/s8', status: 'ready', duration: 3 });
   assert.equal((await call('POST', '/api/reset', {}, guest)).status, 403);
   const [me, visitor] = [await listen(own), await listen(guest)];
@@ -243,7 +244,7 @@ test('停止：剪到一半 3 秒内停下，不留半成品，原来的成品�
   session.videos.set('s1', { id: 's1', kind: 'source', origin: 'import', name: 'long.mp4', path: file, url: '/api/media/s1', status: 'ready', duration: 60, width: 1920, height: 1080, fps: 30, hasAudio: true, words, loud: { speech: [], blip: [] } });
   const outs = () => [...session.videos.values()].filter((v) => v.kind === 'output').length;
   const before = outs();
-  queue = [{ calls: [{ name: 'trim_speech', args: { source_id: 's1', max_pause: 0.3 } }] }];
+  queue = [{ calls: [{ name: 'trim_speech', args: { source_id: 's1', pause_over: 0.3 } }] }];
   await call('POST', '/api/chat', { message: '去停顿' });
   await until(() => fs.existsSync(path.join(process.env.CLIP_WORKSPACE, 'tmp')) && fs.readdirSync(path.join(process.env.CLIP_WORKSPACE, 'tmp')).length > 0);
   await new Promise((r) => setTimeout(r, 300));
@@ -306,21 +307,6 @@ test('审查修复：升级后启动就清掉旧对话文件里的 Key，不等�
   scrubSavedKeys(dir);
   scrubSavedKeys(path.join(dir, 'none'));
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'a', 'meta.json'), 'utf-8')).metadata, { modelConfig: { model: 'm' }, tools: [] });
-});
-
-test('审查修复：访客看不到、也改不了主人做的动画项目', async () => {
-  const { saveProject, loadProject } = await import('../server/explainer/project.js');
-  const { editExplainer } = await import('../server/explainer/pipeline.js');
-  const { setFrameRenderer } = await import('../server/explainer/render.js');
-  setFrameRenderer({});
-  const project = { id: 'eowner1', guest: false, status: 'checked', shots: [{ template: 'keyword', narration: '主人的稿子', params: {} }] };
-  saveProject(project);
-  session.videos.set('v900', { id: 'v900', kind: 'output', name: 'x', path: '/x', url: '/files/edit/x.mp4', explainer: 'eowner1', snapshot: project });
-  assert.ok(!JSON.stringify(snapshot({ guest: true })).includes('v900'));
-  assert.ok(!JSON.stringify(snapshot()).includes('eowner1'));
-  await assert.rejects(() => editExplainer({ project_id: 'eowner1', shot_index: 1, narration: '改掉' }, { session: { ...session, guest: true } }), /找不到动画项目/);
-  assert.equal(loadProject('eowner1').shots[0].narration, '主人的稿子');
-  session.videos.delete('v900');
 });
 
 test('审查修复：对话再长，用户写在长消息中间的要求也不丢', () => {
@@ -402,16 +388,16 @@ test('审查修复：强退时成品文件没换完，重新打开会按登记�
   fs.rmSync(path.join(edit, 'final.mp4'), { force: true });
 });
 
-test('审查修复：访客打不开没登记的文件和主人的成片，也不能把主人的成品退回去', async () => {
+test('审查修复：访客打不开没登记的文件和来源在外面的成片，也不能退回到那一版', async () => {
   const edit = path.join(process.env.CLIP_WORKSPACE, 'edit');
   fs.mkdirSync(path.join(edit, 'sub'), { recursive: true });
   for (const f of ['half.mp4', 'v600.mp4', 'v601.mp4', 'sub/v601.mp4']) fs.writeFileSync(path.join(edit, f), 'x');
-  session.videos.set('u1', { id: 'u1', kind: 'source', origin: 'upload', name: 'u' });
+  session.videos.set('u1', { id: 'u1', kind: 'source', origin: 'upload', name: 'u', path: path.join(process.env.CLIP_WORKSPACE, 'uploads', 'u.mp4') });
   session.videos.set('v600', { id: 'v600', kind: 'output', path: path.join(edit, 'v600.mp4'), map: [{ source_id: 's1' }] });
   session.videos.set('v601', { id: 'v601', kind: 'output', path: path.join(edit, 'v601.mp4'), map: [{ source_id: 'u1' }] });
   const get = async (f) => (await fetch(`${base}/files/edit/${f}`)).status;
   assert.deepEqual([await get('half.mp4'), await get('v600.mp4'), await get('sub/v601.mp4'), await get('sub%2Fv601.mp4'), await get('v601.mp4')], [403, 403, 403, 403, 200]);
-  Object.assign(session, { versions: [{ videoId: 'v601', label: 'a' }, { videoId: 'v600', label: 'b' }], versionIndex: 1 });
+  Object.assign(session, { versions: [{ videoId: 'v600', label: 'a' }, { videoId: 'v601', label: 'b' }], versionIndex: 1 });
   assert.equal((await call('POST', '/api/versions/undo', {}, guest)).status, 403);
   Object.assign(session, { versions: [], versionIndex: -1 });
   for (const id of ['u1', 'v600', 'v601']) session.videos.delete(id);

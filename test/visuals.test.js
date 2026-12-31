@@ -362,17 +362,16 @@ test('二轮审查：剪完卡片没放上要如实告诉 AI 和界面，加上�
   assert.equal(v.cards_skipped.length, 1);
 });
 
-test('二轮审查：主人的动画调色后仍只有主人能看，也还能导出字幕', async () => {
-  const { ownerOnly } = await import('../server/state.js');
-  const snapshot = { id: 'ex', shots: [{ narration: '你好世界', start: 0, end: 3, audioStart: 0.2, audioDur: 2 }] };
-  const mk = (over) => editor.makeOutput('anim', async (out) => { fs.copyFileSync(SRC, out); return { explainer: 'ex', snapshot, ...over }; });
+test('二轮审查：动画调色后也还能导出字幕；用了数据目录以外的图片，访客就不能看', async () => {
+  const { outside } = await import('../server/state.js');
+  const mk = (shot) => editor.makeOutput('anim', async (out) => { fs.copyFileSync(SRC, out); return { explainer: 'ex', snapshot: { id: 'ex', shots: [{ narration: '你好世界', start: 0, end: 3, audioStart: 0.2, audioDur: 2, ...shot }] } }; });
   const { video } = await editor.applyColor(await mk({}), { preset: 'bw_film' });
-  assert.equal(ownerOnly(video), true);
+  assert.equal(outside(video), false);
   editor.commitVersion(video);
   assert.match(editor.finalSrt(), /你好世界/);
-  const g = await mk({ snapshot: { ...snapshot, guest: true } });
-  assert.equal(ownerOnly((await editor.applyColor(g, { preset: 'bw_film' })).video), false, '访客自己做的，调色后访客还能看');
-  assert.equal(ownerOnly(await editor.makeOutput('c', async (out) => { fs.copyFileSync(SRC, out); return { map: [{ source_id: g.id, start: 0, end: 3, out_start: 0 }] }; })), false);
+  session.videos.set('s77', { id: 's77', kind: 'source', path: path.join(TMP, '主人的图.png') });
+  assert.equal(outside((await editor.applyColor(await mk({ template: 'image_focus', params: { image: 's77' } }), { preset: 'bw_film' })).video), true);
+  session.videos.delete('s77');
 });
 
 test('二轮审查：删掉的暂存卡片不会在改字幕、调色后又冒出来；index 写 0 不会清空全部卡片', async () => {

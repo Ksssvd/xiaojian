@@ -38,8 +38,11 @@
       <symbol id="i-side" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M9.5 5v14"/></symbol>
       <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.5 6.5l1.4 1.4M16.1 16.1l1.4 1.4M6.5 17.5l1.4-1.4M16.1 7.9l1.4-1.4"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m9 7-5 5 5 5M15 7l5 5-5 5"/></symbol>
     </defs>
   </svg>
+
+  <div id="share-note" class="share-note" role="status" hidden>演示中 · 这里的内容，拿到链接的人都能看到</div>
 
   <nav class="rail">
     <img class="rail-logo" src="icon.png" alt="小剪" />
@@ -48,6 +51,7 @@
     <i class="rail-gap"></i>
     <button class="rail-btn" id="reset-btn" title="清空剪辑产物和对话，保留素材"><svg><use href="#i-reset"/></svg><span>重置会话</span></button>
     <button class="rail-btn" id="settings-btn" title="填写模型 API Key" hidden><svg><use href="#i-gear"/></svg><span>设置</span></button>
+    <a class="rail-btn" id="source-btn" href="https://github.com/Ksssvd/xiaojian" target="_blank" rel="noopener" title="小剪按 AGPL-3.0 开源"><svg><use href="#i-code"/></svg><span>源代码</span></a>
   </nav>
 
   <section class="chat" aria-label="对话">
@@ -57,7 +61,7 @@
       <button class="btn to-stage" id="to-stage">看成片<svg><use href="#i-right"/></svg></button>
     </header>
     <h1 class="hello" id="hello">今天想剪点什么？</h1>
-    <p class="hello-sub">拖入视频，用一句话说清楚想怎么剪</p>
+    <p class="hello-sub" id="hello-sub">拖入视频，用一句话说清楚想怎么剪</p>
     <div id="messages" class="messages"></div>
     <div class="chat-empty"><img src="icon.png" alt="" /><b>说一句话，小剪就开始剪</b><p>先放一条视频，再告诉它想怎么剪。做完的每一版都会留着，随时能退回。</p></div>
     <div class="composer">
@@ -114,7 +118,7 @@
         <div class="menu-wrap" id="export-wrap" hidden>
           <button class="btn green" id="export-menu-btn">导出<svg><use href="#i-chev"/></svg></button>
           <div class="menu" id="export-menu" hidden>
-            <a id="download-btn" href="/files/edit/final.mp4" download="final.mp4">下载视频（MP4）</a>
+            <a id="download-btn" href="/files/edit/final.mp4?full=1" download="final.mp4">下载视频（MP4）</a>
             <button id="export-btn" hidden>保存视频到「下载」</button>
             <button id="srt-btn" title="字幕文件可以拖进剪映、PR 等软件继续改">保存字幕文件（SRT）</button>
           </div>
@@ -186,6 +190,7 @@
       <p class="hint" id="settings-intro">小剪需要模型 API Key 才能转写和剪辑。Key 只保存在这台电脑上。</p>
       <div id="settings-fields"></div>
       <div id="settings-status" class="settings-status"></div>
+      <p class="hint">小剪按 AGPL-3.0 开源，<a href="https://github.com/Ksssvd/xiaojian" target="_blank" rel="noopener">查看源代码</a></p>
       <div class="modal-actions">
         <button id="settings-check" class="btn">检测 Key</button><i class="bar-gap"></i>
         <button id="settings-cancel" class="btn">关闭</button>

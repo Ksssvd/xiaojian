@@ -95,7 +95,11 @@ function buildMockTools(ctx) {
       if (!s) throw new Error(`找不到视频 ${args.source_id}，可用的有: ${Object.keys(ctx.sources).join(', ')}`);
       const { words, duration } = s.fixture;
       ctx.docs ||= {};
-      const { doc, warnings } = editDoc(ctx.docs[s.id] || emptyDoc(), words, duration, { speech: [], blip: [] }, { clean: args.clean === true, maxPause: args.max_pause, pace: args.pace, cut: args.cut, restore: args.restore });
+      const ids = (list) => (list || []).map((id) => ({ id: String(id).replace(/^.*:|[[\]\s]/g, '') }));
+      const { doc, warnings } = editDoc(ctx.docs[s.id] || emptyDoc(), words, duration, { speech: [], blip: [] }, {
+        clean: args.clean === true, maxPause: args.pause_over ?? args.max_pause, keepPauses: args.keep_pauses, pace: args.pace,
+        cut: [...ids(args.cut_ids), ...(args.cut || [])], restore: [...ids(args.restore_ids), ...(args.restore || [])],
+      });
       ctx.docs[s.id] = doc;
       const segs = compileEdl(words, doc, duration);
       rec.segments = segs.map((x) => ({ source_id: s.id, ...x }));

@@ -1,14 +1,14 @@
 {
   "name": "xiaojian",
-  "version": "0.4.0",
+  "version": "0.4.3",
   "private": true,
-  "license": "GPL-3.0-only",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/fetch-ffmpeg.mjs",
     "start": "node server/index.js",
     "desktop": "electron .",
-    "test": "node --test test/",
+    "test": "node --import ./scripts/test-offline.mjs --test test/",
     "dist": "electron-builder --mac dmg --arm64",
     "release": "node scripts/release-mac.mjs"
   },
@@ -40,7 +40,9 @@
       "web/**",
       "vendor/ffmpeg/**",
       "package.json",
-      "!**/*.md",
+      "!**/!(LICEN[CS]E*|licen[cs]e*|License*|NOTICE*|COPYING*).md",
+      "!**/*.map",
+      "!**/*.d.{ts,mts,cts}",
       "!**/test/**",
       "!**/tests/**",
       "!node_modules/better-sqlite3/{deps,src,build}/**",
@@ -50,7 +52,19 @@
     ],
     "extraResources": [
       "licenses/**",
+      {
+        "from": "node_modules/electron/dist",
+        "to": "licenses/electron",
+        "filter": [
+          "LICENSE*"
+        ]
+      },
       "LICENSE"
+    ],
+    "electronLanguages": [
+      "en",
+      "zh_CN",
+      "zh_TW"
     ],
     "asarUnpack": [
       "vendor/ffmpeg/**",

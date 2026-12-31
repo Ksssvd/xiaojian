@@ -10,6 +10,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaojian-fail-test-'));
 process.env.CLIP_WORKSPACE = path.join(TMP, 'workspace');
 process.env.CLIP_CONFIG = path.join(TMP, 'config.json');
 process.env.XIAOJIAN_LOCAL_TOKEN = 'fail-tok';
+process.env.XIAOJIAN_SHARE_PORT = '3999'; // 正在演示，才有访客
 process.env.DASHSCOPE_API_KEY = 'sk-fail-key-11111111';
 process.env.MODEL_ID = 'bailian:m';
 
@@ -93,7 +94,7 @@ test('没填 Key：也留下原因和用户说的话；访客的失败只有访�
   const mine = errors().length;
   await say('访客说的', guest);
   assert.equal(errors().length, mine);
-  assert.match(errors(session.guestChat)[0].text, /告诉给你链接的人/);
+  assert.match(errors(session.guestChat)[0].text, /^暂时用不了，请联系发链接给你的人$/);
   assert.ok(!errors(session.guestChat)[0].settings);
   await post('/api/settings', { DASHSCOPE_API_KEY: key });
 });

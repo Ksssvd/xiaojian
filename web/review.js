@@ -438,19 +438,20 @@ function renderWeak(cut) {
   const groups = new Map();
   for (const it of data.items) {
     if (it.kind !== 'weak') continue;
-    const t = data.words[it.words[0]].w.replace(/[，。！？；：、,.!?;:\s]/g, '');
-    groups.set(t, [...(groups.get(t) || []), it.words[0]]);
+    const own = range(...it.words);
+    const t = own.map((i) => data.words[i].w).join('').replace(/[，。！？；：、,.!?;:\s]/g, '');
+    groups.set(t, [...(groups.get(t) || []), own]);
   }
   const box = $('#rv-weak');
   box.hidden = !groups.size;
   if (!groups.size) return;
   box.innerHTML = '<span>可能是口头禅，点一下整组删掉或恢复：</span>';
   for (const [t, list] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
-    const left = list.filter((i) => !cut.has(i)).length;
+    const left = list.filter((own) => own.some((i) => !cut.has(i))).length;
     const b = document.createElement('button');
     b.className = `weak${left ? '' : ' cut'}`;
     b.textContent = left && left < list.length ? `${t} 还剩 ${left}/${list.length}` : `${t} ${list.length}`;
-    b.addEventListener('click', () => change((d) => { d.cutWords = setHas(d.cutWords, list, left > 0); }));
+    b.addEventListener('click', () => change((d) => { d.cutWords = setHas(d.cutWords, list.flat(), left > 0); }));
     box.appendChild(b);
   }
 }

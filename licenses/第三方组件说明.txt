@@ -1,4 +1,4 @@
-小剪本身按 GPL-3.0 开源（Copyright (C) 2026 Ksssvd），源代码：
+小剪本身从 0.4.3 起按 AGPL-3.0 开源（0.4.0 按 GPL-3.0），全文见 LICENSE（Copyright (C) 2026 Ksssvd），源代码：
 https://github.com/Ksssvd/xiaojian
 
 小剪内置的 FFmpeg
@@ -24,3 +24,11 @@ and runs them as separate programs.
                    https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/versions.txt
 
 编译参数可运行 ffmpeg -version 查看，许可证声明可运行 ffmpeg -L 查看。
+
+其他开源组件
+============
+
+- 应用外壳 Electron 和里面的 Chromium：许可原文在安装包的 licenses/electron/。
+- 画图组件 @napi-rs/canvas 里编进的 Skia 等：见 canvas内置组件.txt。
+- 其余 npm 依赖：许可原文在各自的文件夹里，随安装包一起分发；发布时没带许可文件的几个，
+  从对应版本的官方仓库或自带说明取来原文，放在 licenses/依赖/。

@@ -12,6 +12,7 @@ process.env.CLIP_WORKSPACE = path.join(TMP, 'workspace');
 process.env.CLIP_CONFIG = path.join(TMP, 'config.json');
 process.env.EXPORT_DIR = path.join(TMP, 'downloads');
 process.env.XIAOJIAN_LOCAL_TOKEN = 's3-tok';
+process.env.XIAOJIAN_SHARE_PORT = '3999'; // 正在演示，才有访客
 process.env.DASHSCOPE_API_KEY = 'sk-s3-dummy-key-1234';
 
 const { compileEdl, edlDuration, docFromSegments, emptyDoc, normalizeDoc, gapRange, PACES } = await import('../web/edl.js');
@@ -54,7 +55,8 @@ const RETAKE = W([
   ['大家好，', 0.2, 0.8], ['嗯', 0.85, 1.0], ['今天', 1.05, 1.3], ['讲', 1.3, 1.5], ['三个', 1.5, 1.8], ['方法', 1.8, 2.2],
   ['不对', 3.2, 3.6], ['今天', 4.4, 4.7], ['讲', 4.7, 4.9], ['三个', 4.9, 5.2], ['方法。', 5.2, 5.6], ['嗯', 7.0, 7.3], ['好', 9.0, 9.3],
 ]);
-const SRC = path.join(TMP, '口播.mp4');
+const SRC = path.join(process.env.CLIP_WORKSPACE, 'uploads', '口播.mp4');
+fs.mkdirSync(path.dirname(SRC), { recursive: true });
 ff('-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=30:d=10', '-f', 'lavfi', '-i', 'sine=f=300:d=10', '-shortest', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', SRC);
 const info = await probe(SRC);
 const s1 = { id: 's1', kind: 'source', origin: 'import', name: '口播.mp4', path: SRC, url: '/api/media/s1', status: 'ready', ...info, words: RETAKE, loud: { speech: [], blip: [] } };
@@ -220,7 +222,16 @@ test('全删光不出片：报清楚原因、解除忙碌、当前成品不变',
   assert.equal(session.final.videoId, before);
 });
 
-test('演示链接访客：看不到本机素材的文字稿，也不能改和出片；跨站请求一律拦截（含 PUT）', async () => {
+/** 让 s1 变成数据目录以外的本机文件，跑完放回去 */
+async function outsideS1(fn) {
+  const real = path.join(TMP, '原片.mp4');
+  if (!fs.existsSync(real)) fs.copyFileSync(SRC, real);
+  const s = session.videos.get('s1');
+  const was = s.path;
+  s.path = real;
+  try { return await fn(); } finally { s.path = was; }
+}
+test('演示链接访客：看不到数据目录以外的素材的文字稿，也不能改和出片；跨站请求一律拦截（含 PUT）', () => outsideS1(async () => {
   const visitor = { 'content-type': 'application/json' };
   for (const [m, u, b] of [['GET', '/api/edits/s1'], ['PUT', '/api/edits/s1', { rev: 1, doc: {} }], ['POST', '/api/edits/s1/render', { rev: 1 }], ['POST', '/api/export', { kind: 'srt' }]]) {
     const r = await call(m, u, b, visitor);
@@ -230,7 +241,7 @@ test('演示链接访客：看不到本机素材的文字稿，也不能改和�
   assert.equal((await call('PUT', '/api/edits/s1', { rev: 1, doc: {} }, { ...local, origin: 'http://evil.example' })).status, 403);
   const state = JSON.stringify((await call('GET', '/api/state', undefined, visitor)).data);
   assert.ok(!state.includes(SRC) && !state.includes('cutWords') && !state.includes('各位好'));
-});
+}));
 
 test('草稿：文字稿重新转写后旧稿作废；文件损坏会备份；重置把出过片的稿子清回没剪、保留错字，没出片的修改留着', () => {
   const src = { id: 's9', words: RETAKE };
@@ -313,7 +324,7 @@ test('审查修复：有声停顿旁边的"嗯"被删时，停顿本身完整留
   assert.deepEqual(compileEdl(tiny, { ...emptyDoc(), cutWords: [0, 2] }, 0.7), [{ start: 0.3, end: 0.37 }]);
 });
 
-test('实测修复：AI 写的时间和原文对不上时以原文为准，找不到就报错不乱删', () => {
+test('实测修复：AI 写的时间多出一截时按原文收回来，对不上就报错不乱删', () => {
   const words = W([['其实', 9.3, 9.7], ['AI', 9.8, 10], ['剪辑，', 10, 10.6], ['AI', 10.9, 11.2], ['剪辑', 11.2, 11.7], ['成熟了。', 12, 13]]);
   const run = (cut) => editDoc(emptyDoc(), words, 14, null, { cut }).doc.cutWords;
   assert.deepEqual(run([{ start: 9.8, end: 10.6, text: 'AI剪辑，' }]), [1, 2]);
@@ -332,7 +343,7 @@ test('审查修复：短促有声的停顿压掉时要提醒；"销售额"不当
   assert.equal(text, '增长3.5%');
 });
 
-test('审查修复：同一条成片定稿过两次，重启后位置不变；访客对话时看不到本机导入的素材', () => {
+test('审查修复：同一条成片定稿过两次，重启后位置不变；访客对话时看不到数据目录以外的素材', () => outsideS1(async () => {
   const file = path.join(TMP, 'lib2.json');
   const keep = { versions: session.versions, idx: session.versionIndex, final: session.final, videos: new Map(session.videos) };
   const [x, y] = session.versions;
@@ -349,7 +360,7 @@ test('审查修复：同一条成片定稿过两次，重启后位置不变；�
   session.guest = true;
   assert.throws(() => editor.getVideo('s1'), (e) => /找不到视频 s1/.test(e.message) && !/有: .*\bs1\b/.test(e.message));
   assert.ok(editor.getVideo('s5'));
-  // 用本机素材剪出来的成片也看不到；备注里有原文，留给主人
+  // 用它剪出来的成片也看不到；备注里有原文，留给主人
   assert.throws(() => editor.getVideo([...session.videos.values()].find((v) => v.edit?.source_id === 's1').id), /找不到视频/);
   editor.noteForAgent('剪掉的是「私密」', false);
   assert.equal(editor.withAgentNotes('你好'), '你好');
@@ -360,7 +371,7 @@ test('审查修复：同一条成片定稿过两次，重启后位置不变；�
   assert.match(notes, /私密/);
   assert.match(notes, /访客（不是用户本人）换了成品/);
   assert.doesNotMatch(notes, /都删掉/);
-});
+}));
 
 test('二轮审查修复：改过错字后照改后的字删得准；3.5% 和 35% 不混；空原文不放行；数字不同的"重录"要核对', () => {
   const w = W([['介绍', 0, 0.4], ['小减，', 0.4, 0.8], ['再看', 1, 1.4], ['小剪', 1.4, 1.8]]);
@@ -369,7 +380,7 @@ test('二轮审查修复：改过错字后照改后的字删得准；3.5% 和 35
   assert.deepEqual(cut(doc, w, { start: 0.4, end: 0.8, text: '小剪' }), [1]);
   assert.deepEqual(cut(doc, w, { start: 0.4, end: 0.8, text: '小减' }), [1]);
   const n = W([['涨幅', 0, 0.4], ['35%，', 0.4, 0.9], ['改为', 1, 1.4], ['3.5%', 1.4, 1.9]]);
-  assert.deepEqual(cut(emptyDoc(), n, { start: 0.4, end: 0.9, text: '3.5%' }), [3]);
+  assert.throws(() => cut(emptyDoc(), n, { start: 0.4, end: 0.9, text: '3.5%' }), /对不上.*1\.40–1\.90/); // 原文在别处：不剪，告诉它在哪
   assert.throws(() => cut(emptyDoc(), n, { start: 0, end: 0.4, text: '…' }), /text 是空的/);
   const q = W([['第一季度的销售收入是', 0, 2], ['100', 2, 2.3], ['万元。', 2.3, 2.6], ['第二季度的销售收入是', 3, 5], ['120', 5, 5.3], ['万元。', 5.3, 5.6]]);
   assert.deepEqual(contentCuts(q, [0, 1, 2], analyze(q, 6, { speech: [], blip: [] })), [[0, 2]]);
@@ -437,7 +448,7 @@ test('二轮审查修复：小剪干活时改稿子会被挡住；重置写失�
   assert.equal(joinTokens(['3', '.', '5', '%']), '3.5%');
 });
 
-test('三轮审查修复：重录检测分得清 3.5% 和 35%；多素材拼接换字幕不叠层；访客拿不到旧版本和未出片的文字', async () => {
+test('三轮审查修复：重录检测分得清 3.5% 和 35%；多素材拼接换字幕不叠层；访客能看旧版本、拿不到未出片的文字；来源在外面的都拿不到', async () => {
   const w = W([['今年预计增长', 0, 1], ['3', 1, 1.1], ['.', 1.1, 1.15], ['5', 1.15, 1.3], ['%。', 1.3, 1.5], ['今年预计增长', 2, 3], ['35', 3, 3.2], ['%。', 3.2, 3.5]]);
   assert.match(findRetakes(w)[0].reason, /不一样/);
   assert.deepEqual(contentCuts(w, [0, 1, 2, 3, 4], analyze(w, 4, { speech: [], blip: [] })), [[0, 4]]);
@@ -457,8 +468,11 @@ test('三轮审查修复：重录检测分得清 3.5% 和 35%；多素材拼接�
   editor.commitVersion(b);
   saveDraft(s1, { ...loadDraft(s1).doc, fixes: { 0: '各位好', 3: '囍' } });
   const visitor = { 'content-type': 'application/json' };
-  assert.equal((await call('POST', '/api/versions/undo', undefined, visitor)).status, 403);
-  assert.equal((await realFetch(base + a.url)).status, 403);
+  await outsideS1(async () => {
+    assert.equal((await call('POST', '/api/versions/undo', undefined, visitor)).status, 403);
+    for (const u of [a.url, b.url, '/files/edit/final.mp4', '/api/subtitles.srt']) assert.equal((await realFetch(base + u)).status, 403, u);
+  });
+  assert.equal((await realFetch(base + a.url)).status, 200);
   assert.equal((await realFetch(base + b.url)).status, 200);
   assert.equal((await realFetch(`${base}/files/edit/final.mp4`)).status, 200);
   assert.ok(!(await (await realFetch(`${base}/api/subtitles.srt`)).text()).includes('囍'));
@@ -527,7 +541,7 @@ function mockNet() {
   globalThis.fetch = async (url, opts) => {
     const u = String(url);
     if (u.startsWith(base)) return realFetch(url, opts);
-    if (u.includes('multimodal-generation')) { seen.tts++; return new Response(JSON.stringify({ output: { audio: { url: 'http://tts.local/a.wav' } } }), { status: 200 }); }
+    if (u.includes('SpeechSynthesizer')) { seen.tts++; return new Response(JSON.stringify({ output: { audio: { url: 'http://tts.local/a.wav' } } }), { status: 200 }); }
     if (u.includes('tts.local')) return new Response(fs.readFileSync(wav));
     seen.llm++;
     const ask = JSON.stringify(JSON.parse(opts.body).messages);
@@ -605,7 +619,7 @@ test('动画生成失败：预览卡片还在、改过的口播还在，可以�
   const { project, previews } = await createExplainer({ brief: '介绍剪辑工具', seconds: 15 }, { session });
   showExplainerDraft(project, previews);
   const good = globalThis.fetch;
-  globalThis.fetch = async (u, o) => (String(u).includes('multimodal') ? new Response(JSON.stringify({ code: 'InvalidApiKey', message: 'x' }), { status: 401 }) : good(u, o));
+  globalThis.fetch = async (u, o) => (String(u).includes('SpeechSynthesizer') ? new Response(JSON.stringify({ code: 'InvalidApiKey', message: 'x' }), { status: 401 }) : good(u, o));
   const narrations = [STORY.shots[0].narration, '换一种说法讲这三步。', STORY.shots[2].narration];
   await assert.rejects(() => confirmAndRegister({ project_id: project.id, theme: 'pop', narrations }, {}));
   assert.equal(session.explainerDraft.shots[1].narration, narrations[1]);

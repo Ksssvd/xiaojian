@@ -144,7 +144,7 @@ async function openFiles(paths) {
   if (!importPaths) return pendingOpen.push(...paths);
   const { skipped } = await importPaths(paths).catch((err) => ({ skipped: [{ name: '', reason: err.message }] }));
   if (skipped.length && win) {
-    dialog.showMessageBox(win, { type: 'info', message: '有文件没导入', detail: skipped.map((s) => `${s.name}：${s.reason}`).join('\n') });
+    dialog.showMessageBox(win, { type: 'info', message: '有文件没导入', detail: skipped.map((s) => (s.name ? `${s.name}：${s.reason}` : s.reason)).join('\n') });
   }
 }
 

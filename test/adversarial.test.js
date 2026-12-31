@@ -9,6 +9,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaojian-adv-test-'));
 process.env.CLIP_WORKSPACE = path.join(TMP, 'workspace');
 process.env.CLIP_CONFIG = path.join(TMP, 'config.json');
 process.env.XIAOJIAN_LOCAL_TOKEN = 'adv-tok';
+process.env.XIAOJIAN_SHARE_PORT = '3999'; // 正在演示，才有访客
 process.env.DASHSCOPE_API_KEY = 'sk-adv-dummy-key-1234';
 
 const { validateCustomFilter } = await import('../server/media.js');
@@ -162,13 +163,15 @@ test('P1/P2 修复：动画字幕不拆小数、中文年份正确解析为 2026
 
 test('二轮复核修复：非分享模式下拦截非本机 Host（防 DNS 重绑定）', async () => {
   const http = await import('node:http');
+  delete process.env.XIAOJIAN_SHARE_PORT;
   const status = await new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, path: '/api/state', headers: { Host: 'evil.rebind.example' } }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, path: '/api/state', headers: { 'x-xiaojian-local': process.env.XIAOJIAN_LOCAL_TOKEN, Host: 'evil.rebind.example' } }, (res) => {
       res.resume();
       resolve(res.statusCode);
     });
     req.on('error', reject);
     req.end();
   });
+  process.env.XIAOJIAN_SHARE_PORT = '3999';
   assert.equal(status, 403);
 });

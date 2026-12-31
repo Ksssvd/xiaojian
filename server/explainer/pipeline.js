@@ -6,13 +6,15 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { planStoryboard, fillShotParams, CHARS_PER_SEC } from './storyboard.js';
 import { checkParams, cleanNarration, fallbackShot } from './validate.js';
-import { synthesizeAll, ttsCost, VOICES } from './tts.js';
+import { synthesizeAll, voiceStamp, VOICES } from './tts.js';
 import { layoutShots, mixNarration } from './timeline.js';
 import { renderProject, renderThemePreviews, hasFrameRenderer, NO_RENDERER } from './render.js';
 import { SFX_LEVELS } from './sfx.js';
 import { BGM_OPTIONS, soundNote } from './bgm.js';
 import { checkVideo, sampleTimes } from './qa.js';
 import { newProjectId, saveProject, loadProject, projectDir } from './project.js';
+import { outside } from '../state.js';
+import { addCost as spend } from './cost.js';
 import { probe } from '../media.js';
 import { throwIfStopped } from '../task.js';
 import { THEMES, getTemplate } from '../../web/explainer/catalog.js';
@@ -30,24 +32,14 @@ export function withProjectLock(pid, fn) {
   return run;
 }
 
-/** 打开一个项目来改。访客只能动自己做的 */
-function openProject(pid, session) {
-  const p = loadProject(pid);
-  if (session.guest && !p.guest) throw new Error(`找不到动画项目 ${pid}`);
-  return p;
-}
-
 /** 会话里用户导入的图片素材（给分镜用） */
 export function availableImages(session) {
   return [...session.videos.values()]
-    .filter((v) => v.kind === 'source' && !(session.guest && v.origin === 'import') && IMAGE_EXTS.test(v.path || v.name))
+    .filter((v) => v.kind === 'source' && !(session.guest && outside(v)) && IMAGE_EXTS.test(v.path || v.name))
     .map((v) => ({ id: v.id, name: v.name }));
 }
 
-function addCost(p, kind, yuan) {
-  p.cost = p.cost || { llm: 0, tts: 0, vl: 0 };
-  p.cost[kind] = Math.round(((p.cost[kind] || 0) + (yuan || 0)) * 10000) / 10000;
-}
+const addCost = (p, kind, yuan) => spend(projectDir(p.id), p, kind, yuan);
 
 export const MIN_SECONDS = 10;
 export const MAX_SECONDS = 180;
@@ -68,7 +60,6 @@ export async function createExplainer(args, { session, onStatus = () => {}, sign
   const plan = await planStoryboard({ brief: String(args.brief || '').slice(0, 2000), seconds, aspect, images, theme, signal });
   const project = {
     id: newProjectId(),
-    guest: !!session.guest, // 演示链接的访客做的
     brief: args.brief,
     seconds,
     aspect,
@@ -83,7 +74,7 @@ export async function createExplainer(args, { session, onStatus = () => {}, sign
     status: args.direct === true ? 'draft' : 'preview',
     createdAt: new Date().toISOString(),
   };
-  for (const c of plan.calls) addCost(project, 'llm', c.cost);
+  addCost(project, 'llm', plan.calls.reduce((n, c) => n + (c.cost || 0), 0));
   saveProject(project);
   if (args.direct === true) return runPipeline(project, { onStatus, signal });
   onStatus('画 4 套风格的预览图…');
@@ -116,7 +107,7 @@ export function confirmExplainer(args, opts = {}) {
 
 async function confirmExplainerNow(args, { session, onStatus = () => {}, signal } = {}) {
   if (!hasFrameRenderer()) throw new Error(NO_RENDERER);
-  const project = openProject(args.project_id, session);
+  const project = loadProject(args.project_id);
   const look = () => JSON.stringify([project.theme, project.sfx, project.bgm, project.voice, project.shots.map((s) => [s.narration, s.params, s.template])]);
   const before = look();
   // 做完了、也已经交到用户手里才拦；刚做完还没登记就被停下的，直接拿现成的交付
@@ -148,6 +139,7 @@ async function confirmExplainerNow(args, { session, onStatus = () => {}, signal 
       project.fixes.push(...r.fixes);
       addCost(project, 'llm', r.call.cost);
     } catch (err) {
+      addCost(project, 'llm', err.call?.cost);
       throwIfStopped();
       if (!err.badParams) throw err; // Key / 网络问题照常报错，改好后可以再点一次
       Object.assign(shot, fallbackShot(text, `第 ${i + 1} 个镜头`, project.fixes));
@@ -182,7 +174,7 @@ function rollback(before) {
  */
 function editSafely(args, { finish, from, ...opts }, edit) {
   return withProjectLock(String(args.project_id), async () => {
-    const before = openProject(args.project_id, opts.session);
+    const before = loadProject(args.project_id);
     try {
       if (from) saveProject(structuredClone(from));
       const done = await edit(args, opts);
@@ -199,7 +191,7 @@ export const editExplainer = (args, opts = {}) => editSafely(args, opts, editExp
 
 async function editExplainerNow(args, { session, onStatus = () => {}, signal } = {}) {
   if (!hasFrameRenderer()) throw new Error(NO_RENDERER);
-  const project = openProject(args.project_id, session);
+  const project = loadProject(args.project_id);
   if (project.status === 'preview') throw new Error('这条动画还没有开始生成：先等用户选好风格，再用 confirm_explainer 生成');
   const fixes = [];
   if (Object.hasOwn(SFX_LEVELS, args.sfx)) project.sfx = args.sfx;
@@ -239,6 +231,7 @@ async function editExplainerNow(args, { session, onStatus = () => {}, signal } =
         fixes.push(...r.fixes);
         addCost(project, 'llm', r.call.cost);
       } catch (err) {
+        addCost(project, 'llm', err.call?.cost);
         // 用户只是改一句话，原来的画面配不上新内容时换成金句画面；点名要的模板做不了才报错
         if (!err.badParams || args.template) throw err;
         Object.assign(shot, fallbackShot(shot.narration, `第 ${idx + 1} 个镜头`, fixes));
@@ -256,7 +249,7 @@ export const quickEditExplainer = (args, opts = {}) => editSafely(args, opts, qu
 
 async function quickEditExplainerNow(args, { session, onStatus = () => {}, signal } = {}) {
   if (!hasFrameRenderer()) throw new Error(NO_RENDERER);
-  const project = openProject(args.project_id, session);
+  const project = loadProject(args.project_id);
   if (project.status === 'preview') throw Object.assign(new Error('这条动画还没有开始生成'), { status: 409, code: 'not_generated' });
   const fixes = [];
   if (args.theme !== undefined) {
@@ -319,35 +312,45 @@ async function quickEditExplainerNow(args, { session, onStatus = () => {}, signa
 }
 
 /** 配音文件名带内容指纹：改口播、换音色都写新文件，退回旧版后旧配音还在，不会串音 */
-const audioName = (project, shot) => path.join('audio', `${crypto.createHash('sha1').update(`${project.voice}|${shot.narration}`).digest('hex').slice(0, 16)}.wav`);
+const audioName = (project, shot) => path.join('audio', `${crypto.createHash('sha1').update(`${voiceStamp(project.voice)}|${shot.narration}`).digest('hex').slice(0, 16)}.wav`);
 
 /** 状态机：按 project.status 继续往下跑 */
 export async function runPipeline(project, { onStatus = () => {}, signal } = {}) {
   const dir = projectDir(project.id);
   fs.mkdirSync(path.join(dir, 'audio'), { recursive: true });
 
-  // 1. 配音：只给新增或口播变了的镜头重配；以前配过同一句、同一音色的直接拿来用
+  // 1. 配音：只给新增或口播变了的镜头重配；以前配过同一句、同一音色的直接拿来用。
+  // 旧版配音（换模型以前做的）没变就照用；只要有一句要新配，整片一起换，同一条片子里不混两种声音
+  const stamp = voiceStamp(project.voice);
+  const needsVoice = (s) => s.audioText !== s.narration || !s.audio || !fs.existsSync(path.join(dir, s.audio));
+  const fresh = (s) => !needsVoice(s) && s.audioVoice === stamp;
+  const old = project.shots.filter((s) => !needsVoice(s) && !fresh(s));
+  project.revoiced = old.length > 0 && old.length < project.shots.length;
+  if (project.revoiced) {
+    for (const s of old) delete s.audioText;
+    project.fixes = [...(project.fixes || []), '这条动画原来是旧版配音，这次整片一起换成了新配音，免得前后声音不一样'];
+  }
   for (const s of project.shots) {
     const file = path.join(dir, audioName(project, s));
     if (s.audioText === s.narration || !fs.existsSync(file)) continue;
     const info = await probe(file).catch(() => null);
-    if (info?.duration > 0.2) Object.assign(s, { audio: audioName(project, s), audioDur: Math.round(info.duration * 1000) / 1000, audioText: s.narration });
+    if (info?.duration > 0.2) Object.assign(s, { audio: audioName(project, s), audioDur: Math.round(info.duration * 1000) / 1000, audioText: s.narration, audioVoice: stamp });
   }
-  const todo = project.shots.filter((s) => s.audioText !== s.narration || !s.audio || !fs.existsSync(path.join(dir, s.audio)));
+  const todo = project.shots.filter(needsVoice);
   if (todo.length) {
     onStatus('配音…');
     // 同一句口播出现多次时只配一次音
     const unique = [...new Map(todo.map((s) => [audioName(project, s), s])).values()];
     const results = await synthesizeAll(
       unique.map((s) => ({ text: s.narration, outPath: path.join(dir, audioName(project, s)) })),
-      { voice: VOICES[project.voice] || VOICES.female, signal, onEach: (n, total) => onStatus(`配音 ${n}/${total}…`) },
+      { voice: VOICES[project.voice] || VOICES.female, signal, onEach: (n, total) => onStatus(`配音 ${n}/${total}…`), onCost: (yuan) => addCost(project, 'tts', yuan) },
     );
-    unique.forEach((s, i) => addCost(project, 'tts', ttsCost(results[i].chars)));
     todo.forEach((s) => {
       const i = unique.findIndex((u) => audioName(project, u) === audioName(project, s));
       s.audio = audioName(project, s);
       s.audioDur = Math.round(results[i].duration * 1000) / 1000;
       s.audioText = s.narration;
+      s.audioVoice = stamp;
     });
   }
   // 中断后重跑：已经渲染过且没有任何改动，直接用现成的成片
